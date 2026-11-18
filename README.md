@@ -153,3 +153,18 @@ update-desktop-database ~/.local/share/applications
 
 The handler decodes the URL and runs `xdg-open`, so the link opens in your
 default browser.
+
+### Troubleshooting: the window does not open
+
+The plugin is spawned by the opencode server, which on a desktop session may
+run without `DISPLAY`/`XAUTHORITY` in its environment. The launcher recovers
+them itself (first `/tmp/.X11-unix/X*` socket, `~/.Xauthority`, then
+`$XDG_RUNTIME_DIR/bus`), but if a window still does not appear, check:
+
+```bash
+tail ~/.cache/opencode-browser-output/plugin.log     # Opened / Failed lines
+tail ~/.cache/opencode-browser-output/launcher.log   # Firefox stderr, failure line
+```
+
+`Opened` is logged only after the launcher exits with code 0 (a window
+really appeared); a failed attempt is logged as `Failed to open browser`.
