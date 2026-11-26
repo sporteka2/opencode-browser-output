@@ -254,6 +254,24 @@ function markdownToHtml(text) {
   html = html.replace(/(<\/pre>)\s*<\/p>/g, "$1");
   html = html.replace(/<p>\s*(<hr>)/g, "$1");
 
+  // Markdown often writes every item as "1." with blank lines between them.
+  // Each blank line produced its own <ol>, so every item rendered as "1".
+  // Continue numbering across those lists within a section; a heading starts
+  // a new section and resets the counter.
+  html = html
+    .split(/(<h[1-6]>[\s\S]*?<\/h[1-6]>)/g)
+    .map((part) => {
+      if (/^<h[1-6]>/.test(part)) return part;
+      let seen = 0;
+      return part.replace(/<ol>([\s\S]*?)<\/ol>/g, (m, inner) => {
+        const count = (inner.match(/<li>/g) || []).length;
+        const out = seen ? `<ol start="${seen + 1}">${inner}</ol>` : m;
+        seen += count;
+        return out;
+      });
+    })
+    .join("");
+
   return html;
 }
 
