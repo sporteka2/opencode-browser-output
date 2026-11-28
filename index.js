@@ -149,8 +149,8 @@ function tableLinesToHtml(lines) {
   if (rows.length === 0) return null;
 
   let html = "<table>";
-  html += "<thead><tr>" + headers.map(h => `<th>${escapeHtml(h)}</th>`).join("") + "</tr></thead>";
-  html += "<tbody>" + rows.map(r => "<tr>" + r.map(c => `<td>${escapeHtml(c)}</td>`).join("") + "</tr>").join("") + "</tbody>";
+  html += "<thead><tr>" + headers.map(h => `<th>${inlineLinksHtml(h)}</th>`).join("") + "</tr></thead>";
+  html += "<tbody>" + rows.map(r => "<tr>" + r.map(c => `<td>${inlineLinksHtml(c)}</td>`).join("") + "</tr>").join("") + "</tbody>";
   html += "</table>";
   return html;
 }
@@ -170,6 +170,30 @@ function browserUrl(url) {
   }
 }
 
+const URL_RE = /(https?:\/\/[^\s"'<>()*`]+[^\s"'<>),.;:!?*_`])/g;
+// Bare domains (uncloseai.com, g4f.dev, ...) are links too.
+const BARE_DOMAIN_RE = /\b(?:www\.)?(?:[a-z0-9-]+\.)+(?:com|org|net|io|ai|dev|ru|app|co|xyz|info|me|tv|gg|edu|gov|de|fr|uk|cc|sh|to)\b/gi;
+
+// Replace markdown links, URLs and bare domains with \u0000LINKn\u0000 tokens,
+// pushing the ready <a> tags into `anchors`. Shared by prose and table cells.
+function linkifyText(text, anchors) {
+  const add = (label, url) => {
+    const token = `\u0000LINK${anchors.length}\u0000`;
+    anchors.push(`<a href="${escapeHtml(browserUrl(url))}">${escapeHtml(label)}</a>`);
+    return token;
+  };
+  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => add(label, url));
+  text = text.replace(URL_RE, (url) => add(url, url));
+  text = text.replace(BARE_DOMAIN_RE, (domain) => add(domain, `https://${domain}`));
+  return text;
+}
+
+// Table cells bypass markdownToHtml, so linkify them here.
+function inlineLinksHtml(text) {
+  const anchors = [];
+  return escapeHtml(linkifyText(text, anchors)).replace(/\u0000LINK(\d+)\u0000/g, (_, i) => anchors[+i]);
+}
+
 function markdownToHtml(text) {
   const tables = [];
   text = text.replace(/<table>[\s\S]*?<\/table>/g, (m) => {
@@ -186,17 +210,7 @@ function markdownToHtml(text) {
   });
 
   const anchors = [];
-  text = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {
-    const token = `\u0000LINK${anchors.length}\u0000`;
-    anchors.push(`<a href="${escapeHtml(browserUrl(url))}">${escapeHtml(label)}</a>`);
-    return token;
-  });
-  const urlRegex = /(https?:\/\/[^\s"'<>()*`]+[^\s"'<>),.;:!?*_`])/g;
-  text = text.replace(urlRegex, (url) => {
-    const token = `\u0000LINK${anchors.length}\u0000`;
-    anchors.push(`<a href="${escapeHtml(browserUrl(url))}">${escapeHtml(url)}</a>`);
-    return token;
-  });
+  text = linkifyText(text, anchors);
 
   const blockquotes = [];
   text = text.replace(/^(?:&gt;|>)[ \t]?(.+)$/gm, (_, line) => {
