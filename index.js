@@ -5,8 +5,10 @@ import { join } from "path";
 
 // V2: text blocks are streamed as session.text.delta / session.text.ended.
 // Keyed by `${assistantMessageID}#${ordinal}`, with lastKey pointing at the
-// most recent block so session.idle can open the final answer.
+// most recent block. Only the root session's final step opens a window:
+// subagent sessions also emit terminal steps, which caused intermediate output.
 const texts = new Map();
+const childSessions = new Set();
 let lastKey = null;
 let openedKey = null;
 // SessionID of the last event seen, resolved to a session title for the label.
@@ -29,6 +31,21 @@ async function sessionLabel(sessionID) {
   // hung step. That is not a session name, so fall back to the default title.
   return /^auto-?recovery\b/i.test(label) ? "" : label;
 }
+
+// Subagents emit terminal steps too; their output must not open a window.
+async function isChildSession(sessionID) {
+  if (!sessionID) return false;
+  if (childSessions.has(sessionID)) return true;
+  try {
+    const session = await pluginCtx.session.get({ sessionID });
+    if (session?.parentID) {
+      childSessions.add(sessionID);
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 // Tool names that ask the user a question (OpenCode built-in `question` tool
 // and the question tools provided by the octto plugin).
 const QUESTION_TOOLS = new Set([
@@ -598,20 +615,20 @@ export default {
     pluginCtx = ctx;
     const controller = new AbortController();
 
-    const maybeOpen = async (reason) => {
-      const text = lastKey ? texts.get(lastKey) : "";
+    const maybeOpen = async (reason, key = lastKey) => {
+      const text = key ? texts.get(key) : "";
       if (!text || text.trim().length < 3) {
-        debugLog("SKIP open (" + reason + ") lastKey=", lastKey);
+        debugLog("SKIP open (" + reason + ") key=", key);
         return;
       }
-      if (lastKey === openedKey) {
-        debugLog("SKIP open (" + reason + ") already opened:", lastKey);
+      if (key === openedKey) {
+        debugLog("SKIP open (" + reason + ") already opened:", key);
         return;
       }
-      debugLog("FINISHED (" + reason + "):", lastKey, "len=", text.length);
-      openedKey = lastKey;
-      if (!claimOpen(lastKey)) {
-        debugLog("SKIP open (" + reason + ") already claimed by another instance:", lastKey);
+      debugLog("FINISHED (" + reason + "):", key, "len=", text.length);
+      openedKey = key;
+      if (!claimOpen(key)) {
+        debugLog("SKIP open (" + reason + ") already claimed by another instance:", key);
         return;
       }
       await openInBrowser(text, await sessionLabel(lastSessionID));
@@ -640,12 +657,31 @@ export default {
           lastKey = key;
           if (typeof data.text === "string" && data.text.length) texts.set(key, data.text);
           debugLog("TEXT ENDED:", key, "len=", (texts.get(key) || "").length);
+        } else if (type === "session.created") {
+          // Remember subagent sessions: the stream may not replay this event
+          // for sessions created before the plugin loaded.
+          if (data.parentID) childSessions.add(data.sessionID);
+          else childSessions.delete(data.sessionID);
         } else if (type === "session.step.ended") {
-          if (data.sessionID) lastSessionID = data.sessionID;
           const finish = data.finish;
           if (finish && finish !== "tool-calls" && finish !== "unknown") {
-            await maybeOpen("step:" + finish);
+            if (await isChildSession(data.sessionID)) {
+              debugLog("SKIP open (subagent step):", data.sessionID, finish);
+              continue;
+            }
+            if (data.sessionID) lastSessionID = data.sessionID;
+            // Text events from several sessions can interleave. Pick this
+            // step's own block instead of a possibly unrelated lastKey.
+            const prefix = (data.assistantMessageID || data.sessionID) + "#";
+            const ownKey = [...texts.keys()].filter(k => k.startsWith(prefix)).pop();
+            await maybeOpen("step:" + finish, ownKey);
           }
+        } else if (type === "session.execution.succeeded") {
+          // One event per completed user turn; a fallback for builds where
+          // session.idle never arrives. Dedup via openedKey.
+          if (data.sessionID) lastSessionID = data.sessionID;
+          if (await isChildSession(data.sessionID)) continue;
+          await maybeOpen("execution");
         } else if (type === "session.idle") {
           if (data.sessionID) lastSessionID = data.sessionID;
           await maybeOpen("idle");
