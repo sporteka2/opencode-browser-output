@@ -168,3 +168,20 @@ tail ~/.cache/opencode-browser-output/launcher.log   # Firefox stderr, failure l
 
 `Opened` is logged only after the launcher exits with code 0 (a window
 really appeared); a failed attempt is logged as `Failed to open browser`.
+
+### Themes
+
+Output pages use the terminal palettes from:
+
+```
+~/Desktop/themes/html-themes/dark-harmony.css
+~/Desktop/themes/html-themes/light.css
+```
+
+`dark-harmony` is the base palette; `light` overrides it when the system
+prefers a light color scheme. The page maps `--bg`, `--fg`, `--link` and the
+code/table borders onto the theme's `--theme-*` variables and embeds the
+`.terminal` / `.theme-*` utility classes, so markup using those classes works
+too. If the files are missing, copies bundled in
+`themes/html-themes/` (and deployed to `~/.opencode/plugin/themes/html-themes/`)
+are used; if those are missing too, the built-in fallback colors apply.

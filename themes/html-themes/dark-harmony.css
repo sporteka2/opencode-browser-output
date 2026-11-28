@@ -1,0 +1,111 @@
+/* HTML theme: dark-harmony
+ * Dark Harmony — classic dark theme: black background, harmonies in ANSI, brights from Tints.
+ *
+ * Derived from the Islamic Green (#009900) single-source palette; the values
+ * are those of terminal-themes/alacritty/dark-harmony.toml. Every value carries its
+ * derivation formula in the comment above it.
+ *
+ * Usage:
+ *   <link rel="stylesheet" href="html-themes/dark-harmony.css">
+ * then use the custom properties in your own CSS or the utility classes
+ * below directly in markup.
+ */
+
+:root {
+  /* page colors */
+  /* foreground: Tints[10] — L-ramp 30%→94.1% (L=30%+i·5.83%, 12 steps) */
+  --theme-foreground: #c3ffc3;
+  /* background: Shades[79] — uniform L-ramp 98.8%→0.0% (L=98.8%−i·1.25%, 80 steps) */
+  --theme-background: #000000;
+  /* cursor: Tints[6] — L-ramp 30%→94.1% (L=30%+i·5.83%, 12 steps) */
+  --theme-cursor: #4cff4c;
+  /* cursor-text: Shades[79] — uniform L-ramp 98.8%→0.0% (L=98.8%−i·1.25%, 80 steps) */
+  --theme-cursor-text: #000000;
+
+  /* the 8 normal ANSI colors */
+  /* black: Shades[71] — uniform L-ramp 98.8%→0.0% (L=98.8%−i·1.25%, 80 steps) */
+  --theme-black: #003300;
+  /* red: Hues[8] — hue rotation +30°/step from H=120°, S=100%, L=30% */
+  --theme-red: #990000;
+  /* green: Base #009900 — single input color */
+  --theme-green: #009900;
+  /* yellow: Hues[9] — hue rotation +30°/step from H=120°, S=100%, L=30% */
+  --theme-yellow: #994c00;
+  /* blue: Hues[4] — hue rotation +30°/step from H=120°, S=100%, L=30% */
+  --theme-blue: #000099;
+  /* magenta: Hues[6] — hue rotation +30°/step from H=120°, S=100%, L=30% */
+  --theme-magenta: #990099;
+  /* cyan: Hues[2] — hue rotation +30°/step from H=120°, S=100%, L=30% */
+  --theme-cyan: #009999;
+  /* white: PV.Neutral[3] — curated family (hand-picked, non-standard) */
+  --theme-white: #85ad85;
+
+  /* their 8 bright variants (used for bold) */
+  /* bright-black: CS.Neutral[1] — harmony hue offset at S=100%, L=30% */
+  --theme-bright-black: #033003;
+  /* bright-red: Inf.Red[6] — HSL-linear interpolation #009900→#FF0000, t=6/6 */
+  --theme-bright-red: #ff0000;
+  /* bright-green: Tints[6] — L-ramp 30%→94.1% (L=30%+i·5.83%, 12 steps) */
+  --theme-bright-green: #4cff4c;
+  /* bright-yellow: Inf.Yellow[6] — HSL-linear interpolation #009900→#FFFF00, t=6/6 */
+  --theme-bright-yellow: #ffff00;
+  /* bright-blue: Inf.Blue[6] — HSL-linear interpolation #009900→#0000FF, t=6/6 */
+  --theme-bright-blue: #0000ff;
+  /* bright-magenta: Inf.Magenta[6] — HSL-linear interpolation #009900→#FF00FF, t=6/6 */
+  --theme-bright-magenta: #ff00ff;
+  /* bright-cyan: Inf.Cyan[6] — HSL-linear interpolation #009900→#00FFFF, t=6/6 */
+  --theme-bright-cyan: #00ffff;
+  /* bright-white: Tints[11] — L-ramp 30%→94.1% (L=30%+i·5.83%, 12 steps) */
+  --theme-bright-white: #e1ffe1;
+}
+
+/* A terminal-like block: <pre class="terminal">…</pre> */
+.terminal {
+  background-color: var(--theme-background);
+  color: var(--theme-foreground);
+}
+
+.terminal .cursor {
+  background-color: var(--theme-cursor);
+  color: var(--theme-cursor-text);
+}
+
+.terminal .bold {
+  color: var(--theme-bright-white);
+}
+
+/* text colors: the normal half, then the bright half */
+.theme-black { color: var(--theme-black); }
+.theme-red { color: var(--theme-red); }
+.theme-green { color: var(--theme-green); }
+.theme-yellow { color: var(--theme-yellow); }
+.theme-blue { color: var(--theme-blue); }
+.theme-magenta { color: var(--theme-magenta); }
+.theme-cyan { color: var(--theme-cyan); }
+.theme-white { color: var(--theme-white); }
+.theme-bright-black { color: var(--theme-bright-black); }
+.theme-bright-red { color: var(--theme-bright-red); }
+.theme-bright-green { color: var(--theme-bright-green); }
+.theme-bright-yellow { color: var(--theme-bright-yellow); }
+.theme-bright-blue { color: var(--theme-bright-blue); }
+.theme-bright-magenta { color: var(--theme-bright-magenta); }
+.theme-bright-cyan { color: var(--theme-bright-cyan); }
+.theme-bright-white { color: var(--theme-bright-white); }
+
+/* background colors: the same 16 values */
+.theme-bg-black { background-color: var(--theme-black); }
+.theme-bg-red { background-color: var(--theme-red); }
+.theme-bg-green { background-color: var(--theme-green); }
+.theme-bg-yellow { background-color: var(--theme-yellow); }
+.theme-bg-blue { background-color: var(--theme-blue); }
+.theme-bg-magenta { background-color: var(--theme-magenta); }
+.theme-bg-cyan { background-color: var(--theme-cyan); }
+.theme-bg-white { background-color: var(--theme-white); }
+.theme-bg-bright-black { background-color: var(--theme-bright-black); }
+.theme-bg-bright-red { background-color: var(--theme-bright-red); }
+.theme-bg-bright-green { background-color: var(--theme-bright-green); }
+.theme-bg-bright-yellow { background-color: var(--theme-bright-yellow); }
+.theme-bg-bright-blue { background-color: var(--theme-bright-blue); }
+.theme-bg-bright-magenta { background-color: var(--theme-bright-magenta); }
+.theme-bg-bright-cyan { background-color: var(--theme-bright-cyan); }
+.theme-bg-bright-white { background-color: var(--theme-bright-white); }

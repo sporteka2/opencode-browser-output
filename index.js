@@ -387,6 +387,54 @@ async function lastBrowserZoom() {
   }
 }
 
+// HTML themes from ~/Desktop/themes/html-themes (a bundled copy is used if the
+// Desktop files are unavailable). Each file defines :root variables and the
+// same .terminal / .theme-* utility classes; only the variables differ.
+const THEME_DIRS = [
+  join(homedir(), "Desktop", "themes", "html-themes"),
+  join(homedir(), "Desktop", "opencode-browser-output", "themes", "html-themes"),
+  join(homedir(), ".opencode", "plugin", "themes", "html-themes"),
+];
+const FALLBACK_THEME_CSS = `
+    :root { --bg: #fff; --fg: #111; --link: #06c; --muted: #666; --table-border: #ddd; --th-bg: #f5f5f5; --tr-even: #fafafa; --code-bg: #f4f4f4; --blockquote-border: #ccc; --hr-color: #eee; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #1a1a1a; --fg: #e0e0e0; --link: #6ab0ff; --muted: #999; --table-border: #444; --th-bg: #2a2a2a; --tr-even: #222; --code-bg: #2a2a2a; --blockquote-border: #555; --hr-color: #333; } }
+`;
+function loadTheme(name) {
+  for (const base of THEME_DIRS) {
+    try {
+      const css = readFileSync(join(base, name), "utf8");
+      const root = css.match(/:root\s*\{([\s\S]*?)\}/);
+      if (!root) continue;
+      return {
+        vars: root[1].trim(),
+        utilities: css.replace(/:root\s*\{[\s\S]*?\}/, "").trim(),
+      };
+    } catch {}
+  }
+  return null;
+}
+function themeCss() {
+  const dark = loadTheme("dark-harmony.css");
+  const light = loadTheme("light.css");
+  if (!dark || !light) return FALLBACK_THEME_CSS;
+  const pageVars = `
+      --bg: var(--theme-background);
+      --fg: var(--theme-foreground);
+      --link: var(--theme-cursor);
+      --muted: var(--theme-white);
+      --table-border: color-mix(in srgb, var(--fg) 25%, var(--bg));
+      --th-bg: color-mix(in srgb, var(--fg) 10%, var(--bg));
+      --tr-even: color-mix(in srgb, var(--fg) 4%, var(--bg));
+      --code-bg: color-mix(in srgb, var(--fg) 7%, var(--bg));
+      --blockquote-border: color-mix(in srgb, var(--fg) 35%, var(--bg));
+      --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg));`;
+  return `
+    :root { ${dark.vars}${pageVars} }
+    @media (prefers-color-scheme: light) { :root { ${light.vars} } }
+    ${dark.utilities}
+  `;
+}
+
 async function openInBrowser(content, label) {
   if (!content || content.trim().length < 3) return;
 
@@ -404,33 +452,7 @@ async function openInBrowser(content, label) {
 <head>
   <meta charset="UTF-8">
   <title>${escapeHtml(title)}</title>
-  <style>${zoomStyle}
-    :root {
-      --bg: #fff;
-      --fg: #111;
-      --link: #06c;
-      --muted: #666;
-      --table-border: #ddd;
-      --th-bg: #f5f5f5;
-      --tr-even: #fafafa;
-      --code-bg: #f4f4f4;
-      --blockquote-border: #ccc;
-      --hr-color: #eee;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #1a1a1a;
-        --fg: #e0e0e0;
-        --link: #6ab0ff;
-        --muted: #999;
-        --table-border: #444;
-        --th-bg: #2a2a2a;
-        --tr-even: #222;
-        --code-bg: #2a2a2a;
-        --blockquote-border: #555;
-        --hr-color: #333;
-      }
-    }
+  <style>${zoomStyle}${themeCss()}
     html, body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 1rem; line-height: 1.7; background: var(--bg); color: var(--fg); max-width: 900px; margin: 0 auto; overflow-wrap: break-word; }
     a { color: var(--link); text-decoration: none; }
     a:hover { text-decoration: underline; }
@@ -442,18 +464,11 @@ async function openInBrowser(content, label) {
     code { font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Mono', monospace; font-size: 0.9em; background: var(--code-bg); padding: 0.15rem 0.4rem; border-radius: 4px; overflow-wrap: anywhere; }
     pre { margin: 1rem 0; padding: 1rem; background: var(--code-bg); border: 1px solid var(--table-border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; }
     pre code { background: transparent; padding: 0; font-size: 0.85rem; line-height: 1.6; }
-    @media (prefers-color-scheme: dark) {
-      .language-javascript, .language-js { color: #dcdcaa; }
-      .language-typescript, .language-ts { color: #4ec9b0; }
-      .language-python, .language-py { color: #9cdcfe; }
-      .language-rust, .language-rs { color: #dcdcaa; }
-      .language-go { color: #4ec9b0; }
-      .language-bash, .language-sh { color: #d4d4d4; }
-      .language-json { color: #ce9178; }
-      .language-markdown, .language-md { color: #d7ba7d; }
-      .language-css { color: #9cdcfe; }
-      .language-html, .language-xml { color: #ce9178; }
-    }
+    /* Syntax colors follow the active theme's ANSI palette. */
+    .language-javascript, .language-js, .language-python, .language-py, .language-json { color: var(--theme-yellow); }
+    .language-typescript, .language-ts, .language-go, .language-css { color: var(--theme-bright-cyan); }
+    .language-rust, .language-rs, .language-bash, .language-sh, .language-markdown, .language-md { color: var(--theme-bright-green); }
+    .language-html, .language-xml { color: var(--theme-bright-blue); }
     blockquote { margin: 1rem 0; padding: 0 1rem; border-left: 3px solid var(--blockquote-border); color: var(--muted); font-style: italic; }
     ul, ol { margin: 0.5rem 0 0.5rem 1.5rem; }
     li { margin: 0.25rem 0; }

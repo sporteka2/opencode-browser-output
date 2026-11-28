@@ -13,7 +13,8 @@
 #      (a new path => a fresh module import).
 #   2. Removes previously deployed copies (the plugin `id` comes from the
 #      export, so the filename is free to change — still one instance).
-#   3. Runs `opencode reload`.
+#   3. Copies themes/html-themes/*.css into ~/.opencode/plugin/themes/html-themes
+#   4. Runs `opencode reload`.
 #
 # USAGE
 #   ./deploy.sh              # deploy ~/Desktop/opencode-browser-output/index.js
@@ -30,6 +31,11 @@ if [[ ! -f "$SRC" ]]; then
 fi
 
 mkdir -p "$PLUGDIR"
+THEME_SRC="$(dirname "$SRC")/themes/html-themes"
+if [[ -d "$THEME_SRC" ]]; then
+  mkdir -p "$PLUGDIR/themes/html-themes"
+  cp "$THEME_SRC"/*.css "$PLUGDIR/themes/html-themes/"
+fi
 HASH="$(sha1sum "$SRC" | cut -c1-10)"
 DEST="${PLUGDIR}/browser-output-${HASH}.js"
 
