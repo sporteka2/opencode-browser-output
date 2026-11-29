@@ -185,3 +185,11 @@ code/table borders onto the theme's `--theme-*` variables and embeds the
 too. If the files are missing, copies bundled in
 `themes/html-themes/` (and deployed to `~/.opencode/plugin/themes/html-themes/`)
 are used; if those are missing too, the built-in fallback colors apply.
+
+### Question windows
+
+A question tool call (`question`, `pick_one`, etc., or the legacy
+`form.created`) opens its own window with the options. The window is tied to
+the session that actually asked the question, even if a different session
+produced the previous output window; the question body is shown on its own if
+that session's text was not captured. A question from a subagent is shown too.

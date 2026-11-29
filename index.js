@@ -9,6 +9,9 @@ import { join } from "path";
 // subagent sessions also emit terminal steps, which caused intermediate output.
 const texts = new Map();
 const childSessions = new Set();
+// sessionID -> last text key seen for that session (questions can belong to a
+// different session than the one that produced the previous output window).
+const lastTextBySession = new Map();
 let lastKey = null;
 let openedKey = null;
 // SessionID of the last event seen, resolved to a session title for the label.
@@ -579,16 +582,12 @@ async function openQuestionForm(form, formSessionID) {
   const md = formToMarkdown(form);
   if (!md.trim()) return;
   const msgID = form.metadata?.tool?.messageID;
-  const pendingKey = msgID ? [...texts.keys()].find((k) => k.startsWith(msgID + "#")) : null;
-  // Questions also arrive from every session on the shared stream; only show one
-  // backed by the assistant text we are tracking for that same session.
-  if (!pendingKey || !formSessionID || lastSessionID !== formSessionID) {
-    debugLog("SKIP open (question-form) no matching local text, session=", formSessionID, "lastSession=", lastSessionID);
-    return;
-  }
-  const pending = pendingKey ? texts.get(pendingKey) : "";
-  const content = pending && pending.trim().length >= 3 ? pending.trim() + "\n\n" + md : md;
-  const openKey = `question#${msgID}`;
+  const sid = formSessionID || lastSessionID;
+  const pendingKey = (msgID ? [...texts.keys()].find((k) => k.startsWith(msgID + "#")) : null)
+    || (sid ? lastTextBySession.get(sid) : null);
+  const pending = pendingKey ? texts.get(pendingKey) || "" : "";
+  const content = pending.trim().length >= 3 ? pending.trim() + "\n\n" + md : md;
+  const openKey = `question#${msgID || sid || "form"}`;
   debugLog("QUESTION ASKED:", form.fields?.length, "fields, pending len=", pending.length, "key=", openKey);
   if (!claimOpen(openKey)) {
     debugLog("SKIP open (question) already claimed by another instance:", openKey);
@@ -596,29 +595,29 @@ async function openQuestionForm(form, formSessionID) {
   }
   // The text shown with the question must not be opened again on step:stop.
   if (pendingKey) openedKey = pendingKey;
-  await openInBrowser(content, await sessionLabel(lastSessionID));
+  if (sid) lastSessionID = sid;
+  await openInBrowser(content, await sessionLabel(sid));
 }
 
 // V2.2.5+: questions arrive as a `question` tool call, not as form.created.
 function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   const questions = extractQuestions(input);
   if (questions.length === 0) return;
-  if (lastSessionID && sessionID && lastSessionID !== sessionID) {
-    debugLog("SKIP open (question-tool) other session:", sessionID, "lastSession=", lastSessionID);
-    return;
-  }
-  const pendingKey = assistantMessageID ? [...texts.keys()].find((k) => k.startsWith(assistantMessageID + "#")) : null;
-  const pending = pendingKey ? texts.get(pendingKey) : "";
+  const sid = sessionID || lastSessionID;
+  const pendingKey = (assistantMessageID ? [...texts.keys()].find((k) => k.startsWith(assistantMessageID + "#")) : null)
+    || (sid ? lastTextBySession.get(sid) : null);
+  const pending = pendingKey ? texts.get(pendingKey) || "" : "";
   const md = questionsToMarkdown(questions);
-  const content = pending && pending.trim().length >= 3 ? pending.trim() + "\n\n" + md : md;
-  const openKey = assistantMessageID ? `question#${assistantMessageID}` : `question#${toolName}#${sessionID}`;
+  const content = pending.trim().length >= 3 ? pending.trim() + "\n\n" + md : md;
+  const openKey = assistantMessageID ? `question#${assistantMessageID}` : `question#${toolName}#${sid}`;
   debugLog("QUESTION ASKED:", toolName, "questions=", questions.length, "pending len=", pending.length, "key=", openKey);
   if (!claimOpen(openKey)) {
     debugLog("SKIP open (question) already claimed by another instance:", openKey);
     return;
   }
   if (pendingKey) openedKey = pendingKey;
-  void sessionLabel(sessionID || lastSessionID).then((label) => openInBrowser(content, label));
+  if (sid) lastSessionID = sid;
+  void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
 try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.3.5 (canvas background, smooth scroll off)\n`); } catch {}
@@ -664,12 +663,14 @@ export default {
           if (data.sessionID) lastSessionID = data.sessionID;
           const key = `${id}#${data.ordinal}`;
           lastKey = key;
+          if (data.sessionID) lastTextBySession.set(data.sessionID, key);
           texts.set(key, (texts.get(key) || "") + (data.delta || ""));
         } else if (type === "session.text.ended") {
           const id = data.assistantMessageID || data.sessionID;
           if (data.sessionID) lastSessionID = data.sessionID;
           const key = `${id}#${data.ordinal}`;
           lastKey = key;
+          if (data.sessionID) lastTextBySession.set(data.sessionID, key);
           if (typeof data.text === "string" && data.text.length) texts.set(key, data.text);
           debugLog("TEXT ENDED:", key, "len=", (texts.get(key) || "").length);
         } else if (type === "session.created") {
@@ -701,6 +702,7 @@ export default {
           if (data.sessionID) lastSessionID = data.sessionID;
           await maybeOpen("idle");
           texts.clear();
+          lastTextBySession.clear();
           toolNames.clear();
           lastKey = null;
         } else if (type === "form.created") {
