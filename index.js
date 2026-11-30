@@ -456,7 +456,7 @@ async function openInBrowser(content, label) {
   <meta charset="UTF-8">
   <title>${escapeHtml(title)}</title>
   <style>${zoomStyle}${themeCss()}
-    html, body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 1rem; line-height: 1.7; background: var(--bg); color: var(--fg); max-width: 900px; margin: 0 auto; overflow-wrap: break-word; }
+    html, body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 0.5rem 0.75rem; line-height: 1.7; background: var(--bg); color: var(--fg); max-width: none; margin: 0; overflow-wrap: break-word; }
     a { color: var(--link); text-decoration: none; }
     a:hover { text-decoration: underline; }
     h1 { font-size: 1.8rem; font-weight: 600; margin: 1.5rem 0 0.5rem; border-bottom: 1px solid var(--hr-color); padding-bottom: 0.3rem; }
