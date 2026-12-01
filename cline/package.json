@@ -1,0 +1,53 @@
+{
+  "name": "cline-browser-output",
+  "displayName": "Cline Browser Output",
+  "description": "Opens Cline assistant output in a VS Code webview (port of opencode-browser-output)",
+  "version": "2.3.5",
+  "publisher": "sporteka2",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:cline-browser-output.openLast",
+    "onCommand:cline-browser-output.refresh"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "cline-browser-output.openLast",
+        "title": "Open last Cline output in webview",
+        "category": "Cline"
+      },
+      {
+        "command": "cline-browser-output.refresh",
+        "title": "Refresh Cline output webview",
+        "category": "Cline"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "cline-browser-output.openLast",
+          "when": "true"
+        },
+        {
+          "command": "cline-browser-output.refresh",
+          "when": "true"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "echo done",
+    "test": "echo \"No tests specified\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sporteka2/opencode-browser-output.git"
+  },
+  "license": "MIT"
+}
