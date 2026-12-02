@@ -46,17 +46,23 @@ function escapeHtml(s) {
 }
 
 function linkify(text) {
-  return text
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) =>
-      `<a href="https://${/^https?:\/\//i.test(url) ? "" : ""}${escapeHtml(url)}">${escapeHtml(label)}</a>`
-    )
-    .replace(
-      /(https?:\/\/[^\s"'<>()*`]+[^\s"'<>),.;:!?*_`])/g,
-      (url) => `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`
-    );
+  // Markdown links are restored last, so the bare-URL pass cannot touch an
+  // href that a markdown link has just produced (double-wrapping).
+  const md = [];
+  let out = text.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {
+    const href = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    md.push(`<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`);
+    return `\u0000LINK${md.length - 1}\u0000`;
+  });
+  out = out.replace(
+    /(https?:\/\/[^\s"'<>()*`]+[^\s"'<>),.;:!?*_`])/g,
+    (url) => `<a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`
+  );
+  return out.replace(/\u0000LINK(\d+)\u0000/g, (_, i) => md[Number(i)]);
 }
 
-function buildHtml(messages, title) {
+function buildHtml(messages, title, nonce) {
+  const cspNonce = nonce || "cl-output";
   const dark = `
     :root { --bg: #000000; --fg: #c3ffc3; --link: #4cff4c; --muted: #85ad85; --table-border: #333333; --th-bg: #0a0a0a; --tr-even: #050505; --code-bg: #050505; --blockquote-border: #4cff4c; --hr-color: #333333; }
   `;
@@ -100,11 +106,36 @@ function buildHtml(messages, title) {
     return `<div class="message"><div class="meta">Assistant message ${i + 1} — ${ts}</div>${blocks}</div>`;
   }).join("");
 
-  return `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title><style>${css}</style></head><body>${body}</body></html>`;
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'nonce-${cspNonce}';">
+<style>${css}</style></head><body>${body}
+<script nonce="${cspNonce}">
+const vscodeApi = acquireVsCodeApi();
+document.addEventListener('click', (e) => {
+  const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+  if (a) { e.preventDefault(); vscodeApi.postMessage({ type: 'openExternal', href: a.getAttribute('href') }); }
+});
+</script>
+</body></html>`;
 }
 
 function activate(context) {
   let panel = null;
+
+  // One render path for both open and refresh: fresh CSP nonce, link clicks
+  // leave the webview through the message listener registered once.
+  function render(panelRef, messages, sessionId) {
+    const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    panelRef.webview.html = buildHtml(messages, `Cline Output — ${sessionId}`, nonce);
+    if (!panelRef.webview.onDidReceiveMessage) return;
+    const sub = panelRef.webview.onDidReceiveMessage((msg) => {
+      if (msg && msg.type === "openExternal" && msg.href) {
+        try { vscode.env.openExternal(vscode.Uri.parse(msg.href)); } catch {}
+      }
+    });
+    if (context.subscriptions.includes(sub)) return;
+    context.subscriptions.push(sub);
+  }
 
   function openLast() {
     const sessions = readSessions();
@@ -120,7 +151,7 @@ function activate(context) {
     }
 
     if (panel) {
-      panel.webview.html = buildHtml(messages, `Cline Output — ${latest.session_id}`);
+      render(panel, messages, latest.session_id);
       panel.reveal(vscode.ViewColumn.One);
       return;
     }
@@ -131,7 +162,7 @@ function activate(context) {
       vscode.ViewColumn.One,
       { enableScripts: true, retainContextWhenHidden: true }
     );
-    panel.webview.html = buildHtml(messages, `Cline Output — ${latest.session_id}`);
+    render(panel, messages, latest.session_id);
     panel.onDidDispose(() => { panel = null; });
   }
 
@@ -142,7 +173,7 @@ function activate(context) {
     const latest = sessions[0];
     const messages = readMessages(latest.messages_path);
     panel.title = `Cline Output — ${latest.session_id}`;
-    panel.webview.html = buildHtml(messages, `Cline Output — ${latest.session_id}`);
+    render(panel, messages, latest.session_id);
   }
 
   context.subscriptions.push(
@@ -153,4 +184,5 @@ function activate(context) {
 
 function deactivate() {}
 
-module.exports = { activate, deactivate };
+// Exposed for smoke tests; VS Code only calls activate/deactivate.
+module.exports = { activate, deactivate, __test: { readSessions, readMessages, assistantText, linkify, buildHtml } };
