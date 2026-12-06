@@ -119,6 +119,9 @@ document.addEventListener('click', (e) => {
 </body></html>`;
 }
 
+// Module-level so deactivate() can stop it after the panel is gone.
+let watchState = { messagesPath: null, sessionId: null };
+
 function activate(context) {
   let panel = null;
 
@@ -127,14 +130,37 @@ function activate(context) {
   function render(panelRef, messages, sessionId) {
     const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
     panelRef.webview.html = buildHtml(messages, `Cline Output — ${sessionId}`, nonce);
-    if (!panelRef.webview.onDidReceiveMessage) return;
-    const sub = panelRef.webview.onDidReceiveMessage((msg) => {
-      if (msg && msg.type === "openExternal" && msg.href) {
-        try { vscode.env.openExternal(vscode.Uri.parse(msg.href)); } catch {}
-      }
+    if (!context.subscriptions.includes(panelRef.messageSub)) {
+      const sub = panelRef.webview.onDidReceiveMessage((msg) => {
+        if (msg && msg.type === "openExternal" && msg.href) {
+          try { vscode.env.openExternal(vscode.Uri.parse(msg.href)); } catch {}
+        }
+      });
+      panelRef.messageSub = sub;
+      context.subscriptions.push(sub);
+    }
+  }
+
+  // Follow the file Cline appends to: on every change the panel re-renders.
+  function follow(messagesPath, sessionId) {
+    if (!messagesPath || !fs.existsSync(messagesPath)) {
+      watchState.messagesPath = null;
+      watchState.sessionId = null;
+      return;
+    }
+    if (watchState.messagesPath === messagesPath) {
+      watchState.sessionId = sessionId;
+      return;
+    }
+    if (watchState.messagesPath) fs.unwatchFile(watchState.messagesPath);
+    watchState.messagesPath = messagesPath;
+    watchState.sessionId = sessionId;
+    fs.watchFile(messagesPath, { interval: 800 }, (cur, prev) => {
+      if (!panel) return;
+      if (!cur || cur.mtimeMs <= (prev ? prev.mtimeMs : 0)) return;
+      const messages = readMessages(messagesPath);
+      if (messages.length) render(panel, messages, watchState.sessionId || sessionId);
     });
-    if (context.subscriptions.includes(sub)) return;
-    context.subscriptions.push(sub);
   }
 
   function openLast() {
@@ -152,6 +178,7 @@ function activate(context) {
 
     if (panel) {
       render(panel, messages, latest.session_id);
+      follow(latest.messages_path, latest.session_id);
       panel.reveal(vscode.ViewColumn.One);
       return;
     }
@@ -163,7 +190,13 @@ function activate(context) {
       { enableScripts: true, retainContextWhenHidden: true }
     );
     render(panel, messages, latest.session_id);
-    panel.onDidDispose(() => { panel = null; });
+    follow(latest.messages_path, latest.session_id);
+    panel.onDidDispose(() => {
+      if (watchState.messagesPath) fs.unwatchFile(watchState.messagesPath);
+      watchState.messagesPath = null;
+      watchState.sessionId = null;
+      panel = null;
+    });
   }
 
   function refresh() {
@@ -174,6 +207,7 @@ function activate(context) {
     const messages = readMessages(latest.messages_path);
     panel.title = `Cline Output — ${latest.session_id}`;
     render(panel, messages, latest.session_id);
+    follow(latest.messages_path, latest.session_id);
   }
 
   context.subscriptions.push(
@@ -182,7 +216,11 @@ function activate(context) {
   );
 }
 
-function deactivate() {}
+function deactivate() {
+  if (watchState.messagesPath) fs.unwatchFile(watchState.messagesPath);
+  watchState.messagesPath = null;
+  watchState.sessionId = null;
+}
 
 // Exposed for smoke tests; VS Code only calls activate/deactivate.
 module.exports = { activate, deactivate, __test: { readSessions, readMessages, assistantText, linkify, buildHtml } };
