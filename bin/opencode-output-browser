@@ -13,20 +13,92 @@
 # missing.
 set -euo pipefail
 
-# The plugin is spawned by the opencode server, which may run without a
-# graphical session in its environment (no DISPLAY/XAUTHORITY/DBUS). Recover
-# them, otherwise Firefox exits with "Cannot open display".
-if [ -z "${DISPLAY:-}" ]; then
+# --- Helper: extract X server display number from /proc ---
+# Scan /proc for X server processes by checking cmdline.
+_xserver_display() {
+  local ds=""
+  # Iterate through /proc/[pid]/cmdline for processes that might be X servers
+  for pid_dir in /proc/[0-9]*; do
+    pid=$(basename "$pid_dir" 2>/dev/null) || continue
+    # Skip if cmdline isn't readable
+    [ -r "$pid_dir/cmdline" ] || continue
+    cmdline=$(tr '\0' ' ' < "$pid_dir/cmdline" 2>/dev/null) || continue
+    # Look for X server with display number
+    if echo "$cmdline" | grep -q '\-keeptty :[0-9]' || echo "$cmdline" | grep -q 'Xorg :[0-9]'; then
+      ds=$(echo "$cmdline" | grep -o '\-keeptty :[0-9]' | cut -d: -f2 | tr -d ' ')
+      [ -n "$ds" ] && break
+      ds=$(echo "$cmdline" | grep -o 'Xorg :[0-9]' | cut -d: -f2 | tr -d ' ')
+      [ -n "$ds" ] && break
+    fi
+  done
+  echo "$ds"
+}
+
+# --- Helper: check if a display has a valid auth cookie ---
+_has_auth_cookie() {
+  local disp="$1"
+  [ -f "$HOME/.Xauthority" ] && xauth -f "$HOME/.Xauthority" list ":${disp}" >/dev/null 2>&1
+}
+
+# --- Detect DISPLAY from the running X server ---
+DISPLAY_FROM_X=""
+
+# Method 1: Scan /proc for X server process (most reliable)
+# This reads the actual X server command line to find which display it's on.
+if [ -z "$DISPLAY_FROM_X" ]; then
+  ds=$(_xserver_display)
+  if [ -n "$ds" ] && _has_auth_cookie "$ds"; then
+    DISPLAY_FROM_X="$ds"
+  fi
+fi
+
+# Method 2: Check /tmp/.X11-unix sockets and auth cookies for :0 and :1
+# Fall back to these if /proc didn't reveal the server (e.g. remote server).
+if [ -z "$DISPLAY_FROM_X" ]; then
+  for ds in 0 1; do
+    if [ -S "/tmp/.X11-unix/X${ds}" ]; then
+      if _has_auth_cookie "$ds"; then
+        DISPLAY_FROM_X="$ds"
+        break
+      fi
+    fi
+  done
+fi
+
+# Method 3: last resort - first socket found
+if [ -z "$DISPLAY_FROM_X" ]; then
   for sock in /tmp/.X11-unix/X*; do
     [ -S "$sock" ] || continue
-    DISPLAY=":${sock##*/X}"
+    DISPLAY_FROM_X="${sock##*/X}"
     break
   done
-  export DISPLAY="${DISPLAY:-:0}"
 fi
-if [ -z "${XAUTHORITY:-}" ] && [ -f "${HOME}/.Xauthority" ]; then
-  export XAUTHORITY="${HOME}/.Xauthority"
+
+if [ -n "$DISPLAY_FROM_X" ]; then
+  export DISPLAY=":${DISPLAY_FROM_X}"
 fi
+
+# If DISPLAY is still empty, default to :0
+if [ -z "${DISPLAY:-}" ]; then
+  export DISPLAY=:0
+fi
+
+# --- Detect XAUTHORITY from the running X server ---
+if [ -z "${XAUTHORITY:-}" ]; then
+  # try the display we just detected, then fall back to :0
+  for try_disp in "${DISPLAY_FROM_X:-0}" 0; do
+    if _has_auth_cookie "$try_disp"; then
+      export XAUTHORITY="$HOME/.Xauthority"
+      break
+    fi
+  done
+  # final fallback: just use ~/.Xauthority
+  if [ -z "${XAUTHORITY:-}" ]; then
+    export XAUTHORITY="$HOME/.Xauthority"
+  fi
+fi
+
+# --- DBUS session bus ---
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
   bus="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
   if [ -S "$bus" ]; then export DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}"; fi
@@ -47,6 +119,7 @@ fi
 before=$(wmctrl -lx 2>/dev/null | awk '$3 ~ /Navigator\.opencode-output$/ {print $1}' | sort)
 LOG="${HOME}/.cache/opencode-browser-output/launcher.log"
 mkdir -p "$(dirname "$LOG")"
+
 # GTK_CSD=0 makes Firefox stop drawing its own titlebar, so Muffin draws the
 # real one (with the window buttons); without it Firefox keeps a "no
 # decorations" hint and the window has no WM titlebar at all.
