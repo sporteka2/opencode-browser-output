@@ -420,6 +420,9 @@ function themeCss() {
   const dark = loadTheme("dark-harmony.css");
   const light = loadTheme("light.css");
   if (!dark || !light) return FALLBACK_THEME_CSS;
+  // Light is the default: the output profile forces prefers-color-scheme=light,
+  // and a page that loses that pref (fresh profile, system switch) would
+  // otherwise fall back to the dark palette. Dark stays behind the media query.
   const pageVars = `
       --bg: var(--theme-background);
       --fg: var(--theme-foreground);
@@ -432,8 +435,8 @@ function themeCss() {
       --blockquote-border: color-mix(in srgb, var(--fg) 35%, var(--bg));
       --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg));`;
   return `
-    :root { ${dark.vars}${pageVars} }
-    @media (prefers-color-scheme: light) { :root { ${light.vars} } }
+    :root { ${light.vars}${pageVars} }
+    @media (prefers-color-scheme: dark) { :root { ${dark.vars} } }
     ${dark.utilities}
   `;
 }

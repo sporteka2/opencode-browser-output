@@ -233,8 +233,8 @@ function themeCss() {
       --blockquote-border: color-mix(in srgb, var(--fg) 35%, var(--bg));
       --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg));`;
   return `
-    :root { ${dark.vars}${pageVars} }
-    @media (prefers-color-scheme: light) { :root { ${light.vars} } }
+    :root { ${light.vars}${pageVars} }
+    @media (prefers-color-scheme: dark) { :root { ${dark.vars} } }
     ${dark.utilities}
   `;
 }
