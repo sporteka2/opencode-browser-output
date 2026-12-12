@@ -220,3 +220,13 @@ tail ~/.cache/cline-browser-output/watcher.log
 `cline-browser-output.service` (systemd user unit) starts it at login. Log:
 `~/.cache/cline-browser-output/watcher.log` (`SESSION:` per detected output,
 `Opened:` after the launcher reports a window).
+
+## Color scheme
+
+The output window follows the system color scheme. The profile pins
+`extensions.activeThemeID = default-theme@mozilla.org` (system-following, not
+the Developer Edition compact-dark default) and
+`layout.css.prefers-color-scheme = 0` (web content follows the OS, not a
+forced light/dark). Output pages carry the light palette in `:root` and the
+dark palette only behind `@media (prefers-color-scheme: dark)`, so a switch
+of the system theme shows up on the next window.
