@@ -193,3 +193,30 @@ A question tool call (`question`, `pick_one`, etc., or the legacy
 the session that actually asked the question, even if a different session
 produced the previous output window; the question body is shown on its own if
 that session's text was not captured. A question from a subagent is shown too.
+
+## Cline CLI output (cline-watcher)
+
+The Cline CLI (`/usr/local/bin/cline`) writes every session message to
+`~/.cline/data/sessions/<id>/<id>.messages.json`. `cline-watcher.cjs` watches
+that directory and opens each completed assistant message in the same themed
+window as the OpenCode plugin: one window per final assistant message, titled
+with the session's first user prompt, zoom carried over from the browser.
+
+Why a watcher and not a Cline hook: the CLI's own hook injection
+(`--hooks-dir`, workspace `.cline/hooks`) is command-based and undocumented —
+files named `<hook-name>.<ext>` (`agent_end.sh`, `tool_result.js`, ...) are
+run with a JSON payload on stdin, but on 3.0.61 the discovered commands were
+never invoked during a run, so the ported plugin never fired. The VS Code
+extension port additionally needs VS Code, which is not installed here.
+
+Run it:
+
+```bash
+bash cline-watcher.sh start     # or: systemctl --user start cline-browser-output
+systemctl --user status cline-browser-output
+tail ~/.cache/cline-browser-output/watcher.log
+```
+
+`cline-browser-output.service` (systemd user unit) starts it at login. Log:
+`~/.cache/cline-browser-output/watcher.log` (`SESSION:` per detected output,
+`Opened:` after the launcher reports a window).

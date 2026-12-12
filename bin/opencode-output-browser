@@ -116,6 +116,36 @@ if [ -z "$FF" ] || [ ! -d "$PROFILE" ]; then
   exec "${HOME}/.local/bin/opencode-output-viewer" "$@"
 fi
 
+# --- Kill zombie Firefox instances from a previous X session ---------------
+# When the X server restarts (it moves between :0 and :1 across sessions),
+# Firefox processes from the old session survive with dead X connections and
+# keep the profile lock (lock -> host:PID). New launches then delegate to the
+# zombie and no window ever appears. A Firefox whose process predates the
+# current X server is such a zombie: kill it and clear the stale locks.
+_xserver_starttime() {
+  local xpid xstart
+  xpid=$(pgrep -n "/usr/bin/X" 2>/dev/null || pgrep -n "Xorg" 2>/dev/null || true)
+  [ -n "$xpid" ] || { echo 0; return; }
+  # field 22 of /proc/<pid>/stat is the process start time in clock ticks
+  xstart=$(awk '{print $22}' "/proc/$xpid/stat" 2>/dev/null || true)
+  echo "${xstart:-0}"
+}
+X_START=$(_xserver_starttime)
+if [ "$X_START" != "0" ]; then
+  for pid in $(pgrep -f "firefox.*profile=${PROFILE}" 2>/dev/null; pgrep -f "firefox.*${PROFILE}" 2>/dev/null); do
+    [ -d "/proc/$pid" ] || continue
+    fstart=$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null || echo 0)
+    if [ "$fstart" -lt "$X_START" ] 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+      sleep 0.3
+      kill -9 "$pid" 2>/dev/null || true
+    fi
+  done
+fi
+# Whatever locks survived (older Firefox, different host): the profile cannot
+# be locked by anything we could not see above, so let this launch take it.
+rm -f "$PROFILE/lock" "$PROFILE/.parentlock" 2>/dev/null || true
+
 before=$(wmctrl -lx 2>/dev/null | awk '$3 ~ /Navigator\.opencode-output$/ {print $1}' | sort)
 LOG="${HOME}/.cache/opencode-browser-output/launcher.log"
 mkdir -p "$(dirname "$LOG")"
