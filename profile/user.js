@@ -1,4 +1,5 @@
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+user_pref("extensions.activeThemeID", "default-theme@mozilla.org");
 user_pref("layout.css.prefers-color-scheme", 1);
 user_pref("devtools.theme", "light");
 user_pref("zoom.siteSpecific", false);
