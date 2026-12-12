@@ -204,6 +204,7 @@ const THEME_DIRS = [
 ];
 const FALLBACK_THEME_CSS = `
     :root { --bg: #fff; --fg: #111; --link: #06c; --muted: #666; --table-border: #ddd; --th-bg: #f5f5f5; --tr-even: #fafafa; --code-bg: #f4f4f4; --blockquote-border: #ccc; --hr-color: #eee; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #1a1a1a; --fg: #e0e0e0; --link: #6ab0ff; --muted: #999; --table-border: #444; --th-bg: #2a2a2a; --tr-even: #222; --code-bg: #2a2a2a; --blockquote-border: #555; --hr-color: #333; } }
 `;
 function loadTheme(name) {
   for (const base of THEME_DIRS) {
@@ -220,9 +221,8 @@ function themeCss() {
   const dark = loadTheme("dark-harmony.css");
   const light = loadTheme("light.css");
   if (!dark || !light) return FALLBACK_THEME_CSS;
-  // Pages are always light (see index.js): the profile reports dark for web
-  // content while the system theme is light, so a media query would flip the
-  // page dark. The dark palette is not used for output pages.
+  // Pages follow the system scheme: light vars by default, dark vars only
+  // when the browser reports prefers-color-scheme: dark (see index.js).
   const pageVars = `
       --bg: var(--theme-background);
       --fg: var(--theme-foreground);
@@ -236,6 +236,7 @@ function themeCss() {
       --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg));`;
   return `
     :root { ${light.vars}${pageVars} }
+    @media (prefers-color-scheme: dark) { :root { ${dark.vars} } }
     ${dark.utilities}
   `;
 }
