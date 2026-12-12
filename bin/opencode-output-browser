@@ -142,9 +142,13 @@ if [ "$X_START" != "0" ]; then
     fi
   done
 fi
-# Whatever locks survived (older Firefox, different host): the profile cannot
-# be locked by anything we could not see above, so let this launch take it.
-rm -f "$PROFILE/lock" "$PROFILE/.parentlock" 2>/dev/null || true
+# Whatever locks survived: remove them only when no live instance owns the
+# profile. A healthy instance needs its lock (removing it would let a second
+# instance corrupt the profile); stale locks from dead instances only get in
+# the way.
+if ! pgrep -f "firefox.*${PROFILE}" >/dev/null 2>&1; then
+  rm -f "$PROFILE/lock" "$PROFILE/.parentlock" 2>/dev/null || true
+fi
 
 before=$(wmctrl -lx 2>/dev/null | awk '$3 ~ /Navigator\.opencode-output$/ {print $1}' | sort)
 LOG="${HOME}/.cache/opencode-browser-output/launcher.log"
