@@ -71,3 +71,12 @@
 #PersonalToolbar {
   display: none !important;
 }
+
+/* Firefox paints a "chrome/content separator" as a top border on the content
+   area (.browserContainer). With the tab strip, toolbar and titlebar glued to
+   zero height that border ends up right under the Muffin titlebar, where it
+   shows as a dark line on a light desktop (the separator colour follows
+   Firefox's own theme detection, which is inverted here). */
+.browserContainer {
+  border-block-start: none !important;
+}

@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.1] - 2026-12-13
+
+### Fixed
+- No dark line under the titlebar: Firefox draws a chrome/content separator as
+  a top border on `.browserContainer`. With the tab strip, toolbars and
+  titlebar collapsed to zero height it ended up directly under the Muffin
+  titlebar — dark on a light desktop, light on a dark one, because it follows
+  the same broken theme detection. `profile/chrome/userChrome.css` now strips
+  that border (`border-block-start: none`), so the window starts with the page
+  itself
+
 ## [2.4.0] - 2026-12-13
 
 ### Fixed

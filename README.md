@@ -267,3 +267,9 @@ setting when the window appears, and `scheme-server` re-asserts it every couple
 of seconds so open windows repaint their titlebars on a live switch too. The
 window chrome (tab bar, toolbars) is hidden by `profile/chrome/userChrome.css`;
 only the titlebar remains.
+
+That sheet also strips the `border-block-start` Firefox paints on
+`.browserContainer` between its own (hidden) chrome and the content area — with
+the tab strip and toolbars collapsed to zero height the separator would sit
+directly under the Muffin titlebar, as a dark line on a light desktop and a
+light one on a dark desktop, since it follows the same broken detection.
