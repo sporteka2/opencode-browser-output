@@ -16,6 +16,10 @@
  *
  * GET /scheme -> {"scheme":"dark"|"light","theme":"...","source":"...","at":...}
  *
+ * It also retags the titlebar variant of open output windows: Firefox derives
+ * _GTK_THEME_VARIANT from its broken detection (inverted here) and Muffin
+ * paints the titlebar from it.
+ *
  * Runs as a systemd user unit (opencode-scheme.service), which already has the
  * graphical session bus in its environment; started by hand, the bus is
  * resolved the same way the plugin does it.
@@ -91,7 +95,30 @@ function refresh() {
   if (next.scheme !== state.scheme || next.theme !== state.theme) {
     log(`scheme ${state.scheme} -> ${next.scheme} (${next.theme || "no theme"}, ${next.source})`);
     state = { ...next, at: Date.now() };
+    // Firefox's own titlebar variant comes from its broken theme detection
+    // (and is inverted: dark variant on a light desktop), so the periodic
+    // enforcement below keeps Muffin painting the right titlebar.
+    applyTitlebarVariant(next.scheme);
   }
+}
+
+// _GTK_THEME_VARIANT is what Muffin reads to pick the dark or light titlebar.
+// Only output windows are touched; needs DISPLAY (set in the systemd unit).
+function applyTitlebarVariant(scheme) {
+  try {
+    const list = execFileSync("wmctrl", ["-lx"], {
+      encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"],
+    });
+    for (const line of list.split("\n")) {
+      const m = line.trim().match(/^(0x[0-9a-f]+)\s+\S+\s+Navigator\.opencode-output\s/);
+      if (!m) continue;
+      try {
+        execFileSync("xprop", ["-id", m[1], "-f", "_GTK_THEME_VARIANT", "8s", "-set", "_GTK_THEME_VARIANT", scheme], {
+          timeout: 2000, stdio: "ignore",
+        });
+      } catch {}
+    }
+  } catch {}
 }
 
 // gsettings monitor gives an event stream; the periodic re-read covers a
@@ -117,6 +144,9 @@ function startMonitors() {
   }).filter(Boolean);
 }
 setInterval(refresh, 15000);
+// Firefox rewrites _GTK_THEME_VARIANT (inverted) whenever the scheme changes,
+// so re-assert the correct variant on open output windows continuously.
+setInterval(() => applyTitlebarVariant(state.scheme), 2000);
 
 const server = http.createServer((req, res) => {
   const url = (req.url || "/").split("?")[0];

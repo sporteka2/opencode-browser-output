@@ -257,6 +257,13 @@ tail -f ~/.cache/opencode-browser-output/scheme.log
 
 Without it pages still render with the correct scheme, they just don't follow a
 switch until reopened. The launcher always exports the graphical session bus
-(OpenCode's own bus has different settings), and the window chrome (tab bar,
-toolbars) is themed by Firefox itself — its broken detection is why the page
-does not rely on it.
+(OpenCode's own bus has different settings).
+
+The titlebar is drawn by Muffin, which picks light or dark from the
+`_GTK_THEME_VARIANT` property Firefox puts on the window — and Firefox derives
+that from the same broken detection, inverted (dark titlebar on a light
+desktop). The launcher therefore overrides the property from the desktop
+setting when the window appears, and `scheme-server` re-asserts it every couple
+of seconds so open windows repaint their titlebars on a live switch too. The
+window chrome (tab bar, toolbars) is hidden by `profile/chrome/userChrome.css`;
+only the titlebar remains.

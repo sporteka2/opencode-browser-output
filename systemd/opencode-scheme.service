@@ -11,6 +11,9 @@ Restart=always
 RestartSec=2
 # gsettings must talk to the graphical session bus, not a private one.
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+# Needed to retag open output windows so Muffin repaints their titlebars.
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=%h/.Xauthority
 
 [Install]
 WantedBy=default.target

@@ -57,7 +57,8 @@ if [[ -f "$UNIT_SRC" ]]; then
   sed -e "s|^ExecStart=.*|ExecStart=${NODE_BIN} ${REPO_DIR}/scheme-server.cjs|" \
       "$UNIT_SRC" > "${HOME}/.config/systemd/user/opencode-scheme.service"
   systemctl --user daemon-reload
-  systemctl --user enable --now opencode-scheme.service
+  systemctl --user enable opencode-scheme.service
+  systemctl --user restart opencode-scheme.service
   echo "scheme service: $(systemctl --user is-active opencode-scheme.service) ($(curl -s --max-time 2 http://127.0.0.1:7391/scheme || echo 'no answer'))"
 fi
 

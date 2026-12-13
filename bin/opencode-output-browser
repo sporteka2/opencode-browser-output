@@ -106,6 +106,21 @@ fi
 bus="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
 if [ -S "$bus" ]; then export DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}"; fi
 
+# --- desktop color scheme ---
+# Firefox derives _GTK_THEME_VARIANT (which Muffin uses to paint the titlebar)
+# from its own theme detection, and that detection reports dark on this light
+# desktop. Read the real setting instead; scheme-server keeps open windows in
+# sync when the user switches.
+desktop_scheme() {
+  local theme=""
+  theme=$(gsettings get org.cinnamon.desktop.interface gtk-theme 2>/dev/null) || theme=""
+  [ -n "$theme" ] || theme=$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null) || theme=""
+  case "$theme" in
+    *[Dd]ark*) echo dark ;;
+    *) echo light ;;
+  esac
+}
+
 PROFILE="${HOME}/.mozilla/firefox/ciefemfa.opencode-output"
 [ -d "$PROFILE" ] || PROFILE=$(grep -A2 'Name=opencode-output' "${HOME}/.mozilla/firefox/profiles.ini" | awk -F= '/^Path=/{print $2; exit}')
 case "$PROFILE" in
@@ -164,12 +179,15 @@ ffpid=$!
 
 # Wait for the new window, then clear _MOTIF_WM_HINTS so Muffin draws the
 # titlebar with the minimise/maximise/close buttons again (Firefox leaves the
-# "no decorations" hint behind, which silently removed them).
+# "no decorations" hint behind, which silently removed them), and override the
+# GTK theme variant so the titlebar matches the desktop scheme, not Firefox's
+# broken dark detection.
 for _ in $(seq 1 60); do
   sleep 0.25
   now=$(wmctrl -lx 2>/dev/null | awk '$3 ~ /Navigator\.opencode-output$/ {print $1}' | sort)
   new=$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$now") | head -1)
   [ -n "$new" ] || continue
+  xprop -id "$new" -f _GTK_THEME_VARIANT 8s -set _GTK_THEME_VARIANT "$(desktop_scheme)" 2>/dev/null || true
   xprop -id "$new" -remove _MOTIF_WM_HINTS 2>/dev/null || true
   exit 0
 done

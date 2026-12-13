@@ -22,6 +22,16 @@ All notable changes to this project will be documented in this file.
 - Dropped the non-existent `layout.css.prefers-color-scheme` pref from the
   profile; the GTK viewer seeds the page class from the GTK theme instead
 
+### Titlebar
+- The titlebar (drawn by Muffin) followed Firefox's `_GTK_THEME_VARIANT`, which
+  Firefox sets from its broken detection and inverted: it painted dark on a
+  light desktop and light on a dark one. The launcher now sets the property
+  from the desktop setting as soon as the window appears, and
+  `scheme-server` re-asserts it every 2 s, so open windows also repaint their
+  titlebar on a live switch
+- `opencode-scheme.service` gets `DISPLAY`/`XAUTHORITY` for that; `deploy.sh`
+  restarts the unit so a changed unit file takes effect
+
 ## [2.3.1] - 2026-11-10
 
 ### Fixed
