@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.0] - 2026-12-13
+
+### Fixed
+- Output pages follow the system color scheme, live included: the scheme is
+  read from the desktop at render time (Cinnamon `gtk-theme` over the graphical
+  session bus) and baked into the page as `:root` / `:root.dark` palettes.
+  `prefers-color-scheme` is no longer used — Firefox on this host reports dark
+  content with a light GTK theme and ignores live switches, even in a fresh
+  profile, so the media query was the bug
+- `scheme-server.cjs` + `opencode-scheme.service` publish the current scheme on
+  `127.0.0.1:7391`; open pages poll it and toggle `html.dark` within ~1.5 s, so
+  switching the system theme updates a window that is already open
+- `OPENCODE_OUTPUT_SCHEME=dark|light` overrides detection
+- The launcher always exports the graphical session bus instead of keeping
+  OpenCode's private one, where gsettings/portals see different settings
+- Removed `--no-remote --new-instance` from the launch line again: with a stale
+  instance holding the profile lock no window appeared at all
+- Dropped the non-existent `layout.css.prefers-color-scheme` pref from the
+  profile; the GTK viewer seeds the page class from the GTK theme instead
+
 ## [2.3.1] - 2026-11-10
 
 ### Fixed

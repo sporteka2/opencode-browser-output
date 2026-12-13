@@ -1,0 +1,16 @@
+[Unit]
+Description=Desktop color scheme service for the OpenCode/Cline output pages
+# Only needs the graphical session's D-Bus (gsettings), not X.
+After=default.target
+
+[Service]
+Type=simple
+# deploy.sh rewrites ExecStart to the checkout's real path.
+ExecStart=/usr/local/bin/node %h/Desktop/opencode-browser-output/scheme-server.cjs
+Restart=always
+RestartSec=2
+# gsettings must talk to the graphical session bus, not a private one.
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+
+[Install]
+WantedBy=default.target

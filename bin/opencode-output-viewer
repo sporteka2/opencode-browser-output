@@ -144,15 +144,20 @@ def on_load_changed(view, event):
             debug_page,
         )
     # WebKitGTK has no xdg-desktop-portal settings provider under Cinnamon, so
-    # prefers-color-scheme would always evaluate light. Pin it to the GTK theme.
+    # prefers-color-scheme would always evaluate light. Output pages don't use
+    # it: the scheme is a class on <html> (dark palette in :root.dark), which
+    # the page's own poller keeps in sync with live switches. Seed the class
+    # from the GTK theme so the first paint is right.
     scheme = "dark" if prefers_dark() else "light"
     view.run_javascript(
-        "(function(){var m=document.createElement('meta');"
-        "m.name='color-scheme';m.content='" + scheme + "';"
+        "(function(){var s='" + scheme + "';"
+        "document.documentElement.classList.toggle('dark', s==='dark');"
+        "var m=document.createElement('meta');"
+        "m.name='color-scheme';m.content=s;"
         "document.head.appendChild(m);"
-        "var s=document.createElement('style');"
-        "s.textContent='html{scroll-behavior:auto !important}';"
-        "document.head.appendChild(s);})();"
+        "var st=document.createElement('style');"
+        "st.textContent='html{scroll-behavior:auto !important}';"
+        "document.head.appendChild(st);})();"
     )
 
 window.connect("key-press-event", on_key)

@@ -32,6 +32,10 @@ Or reference by local path:
 }
 ```
 
+`deploy.sh` also installs and starts `opencode-scheme.service`, the small local
+service that lets open output pages follow color-scheme switches live (see
+[Color scheme](#color-scheme)).
+
 ## How it works
 
 1. Listens for `message.part.updated` events
@@ -119,7 +123,7 @@ the profile or Firefox is missing.
 
 `bin/opencode-output-viewer` is a small GTK3 + WebKitGTK window with no toolbar
 at all, its own `WM_CLASS`, persisted zoom (`Ctrl+wheel`, `Ctrl+-`/`+/0`) and
-the GTK theme pinned into `prefers-color-scheme`. Install with:
+the GTK color scheme applied to the page. Install with:
 
 ```bash
 install -Dm755 bin/opencode-output-viewer bin/opencode-output-browser ~/.local/bin/
@@ -223,10 +227,36 @@ tail ~/.cache/cline-browser-output/watcher.log
 
 ## Color scheme
 
-The output window follows the system color scheme. The profile pins
-`extensions.activeThemeID = default-theme@mozilla.org` (system-following, not
-the Developer Edition compact-dark default) and
-`layout.css.prefers-color-scheme = 0` (web content follows the OS, not a
-forced light/dark). Output pages carry the light palette in `:root` and the
-dark palette only behind `@media (prefers-color-scheme: dark)`, so a switch
-of the system theme shows up on the next window.
+Output pages follow the system color scheme: right when the page is rendered,
+and live while the window stays open.
+
+Firefox on this host cannot be trusted with the scheme — with a light Cinnamon
+theme it reports dark content and it ignores live switches (in a fresh profile
+too) — so pages never use `prefers-color-scheme`. Instead:
+
+- **At render time** the plugin (`index.js`, `cline-watcher.cjs`) reads the GTK
+  theme over the graphical session bus (`org.cinnamon.desktop.interface
+  gtk-theme`, falling back to `org.gnome.desktop.interface` `gtk-theme` and
+  `color-scheme`) and bakes it into the page: light variables in `:root`, dark
+  variables in `:root.dark`, and `class="dark"` on `<html>` when the desktop is
+  dark. `OPENCODE_OUTPUT_SCHEME=dark|light` overrides detection.
+- **Live switches** are caught by `scheme-server.cjs`: it watches `gsettings`
+  (plus a 15 s re-read) and serves the current scheme at
+  `http://127.0.0.1:7391/scheme`; open pages poll it every 1.5 s and toggle
+  `html.dark`. The service listens on loopback only and answers with CORS `*`
+  and `Cache-Control: no-store` so the `file://` pages can read it.
+
+The service runs as the per-user unit `systemd/opencode-scheme.service`,
+installed and enabled by `deploy.sh`:
+
+```bash
+systemctl --user status opencode-scheme
+curl -s http://127.0.0.1:7391/scheme     # {"scheme":"light","theme":"Mint-Y-Islamic",...}
+tail -f ~/.cache/opencode-browser-output/scheme.log
+```
+
+Without it pages still render with the correct scheme, they just don't follow a
+switch until reopened. The launcher always exports the graphical session bus
+(OpenCode's own bus has different settings), and the window chrome (tab bar,
+toolbars) is themed by Firefox itself — its broken detection is why the page
+does not rely on it.

@@ -99,10 +99,12 @@ if [ -z "${XAUTHORITY:-}" ]; then
 fi
 
 # --- DBUS session bus ---
-if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-  bus="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
-  if [ -S "$bus" ]; then export DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}"; fi
-fi
+# OpenCode starts the launcher from its own session bus, which is not the
+# graphical one: Firefox then misses desktop integration, and anything reading
+# gsettings (the scheme) would see a different configuration. Always prefer the
+# bus of the logged-in session when its socket exists.
+bus="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+if [ -S "$bus" ]; then export DBUS_SESSION_BUS_ADDRESS="unix:path=${bus}"; fi
 
 PROFILE="${HOME}/.mozilla/firefox/ciefemfa.opencode-output"
 [ -d "$PROFILE" ] || PROFILE=$(grep -A2 'Name=opencode-output' "${HOME}/.mozilla/firefox/profiles.ini" | awk -F= '/^Path=/{print $2; exit}')

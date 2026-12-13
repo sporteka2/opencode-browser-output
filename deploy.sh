@@ -14,7 +14,9 @@
 #   2. Removes previously deployed copies (the plugin `id` comes from the
 #      export, so the filename is free to change — still one instance).
 #   3. Copies themes/html-themes/*.css into ~/.opencode/plugin/themes/html-themes
-#   4. Runs `opencode reload`.
+#   4. Installs and (re)starts the scheme service (systemd/opencode-scheme.service),
+#      which publishes the live desktop color scheme to open pages.
+#   5. Runs `opencode reload`.
 #
 # USAGE
 #   ./deploy.sh              # deploy ~/Desktop/opencode-browser-output/index.js
@@ -45,6 +47,18 @@ else
   rm -f "${PLUGDIR}"/browser-output-*.js
   cp "$SRC" "$DEST"
   echo "deployed: $DEST"
+fi
+
+REPO_DIR="$(cd "$(dirname "$SRC")" && pwd)"
+UNIT_SRC="${REPO_DIR}/systemd/opencode-scheme.service"
+if [[ -f "$UNIT_SRC" ]]; then
+  NODE_BIN="${NODE_BIN:-$(command -v node || echo /usr/local/bin/node)}"
+  mkdir -p "${HOME}/.config/systemd/user"
+  sed -e "s|^ExecStart=.*|ExecStart=${NODE_BIN} ${REPO_DIR}/scheme-server.cjs|" \
+      "$UNIT_SRC" > "${HOME}/.config/systemd/user/opencode-scheme.service"
+  systemctl --user daemon-reload
+  systemctl --user enable --now opencode-scheme.service
+  echo "scheme service: $(systemctl --user is-active opencode-scheme.service) ($(curl -s --max-time 2 http://127.0.0.1:7391/scheme || echo 'no answer'))"
 fi
 
 OPENCODE_BIN="${OPENCODE_BIN:-$(command -v opencode || true)}"

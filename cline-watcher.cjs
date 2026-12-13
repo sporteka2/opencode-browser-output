@@ -202,10 +202,50 @@ const THEME_DIRS = [
   join(HOME, "Desktop", "opencode-browser-output", "themes", "html-themes"),
   join(HOME, ".opencode", "plugin", "themes", "html-themes"),
 ];
-const FALLBACK_THEME_CSS = `
-    :root { --bg: #fff; --fg: #111; --link: #06c; --muted: #666; --table-border: #ddd; --th-bg: #f5f5f5; --tr-even: #fafafa; --code-bg: #f4f4f4; --blockquote-border: #ccc; --hr-color: #eee; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #1a1a1a; --fg: #e0e0e0; --link: #6ab0ff; --muted: #999; --table-border: #444; --th-bg: #2a2a2a; --tr-even: #222; --code-bg: #2a2a2a; --blockquote-border: #555; --hr-color: #333; } }
-`;
+const FALLBACK_LIGHT_VARS = `--bg: #fff; --fg: #111; --link: #06c; --muted: #666; --table-border: #ddd; --th-bg: #f5f5f5; --tr-even: #fafafa; --code-bg: #f4f4f4; --blockquote-border: #ccc; --hr-color: #eee;`;
+const FALLBACK_DARK_VARS = `--bg: #1a1a1a; --fg: #e0e0e0; --link: #6ab0ff; --muted: #999; --table-border: #444; --th-bg: #2a2a2a; --tr-even: #222; --code-bg: #2a2a2a; --blockquote-border: #555; --hr-color: #333;`;
+
+// ---- system color scheme (see index.js for the full rationale) -----------
+// Firefox on this host reports dark content with a light GTK theme and ignores
+// live switches, so pages never trust prefers-color-scheme: the scheme is read
+// from the desktop settings at render time and scheme-server.cjs republishes
+// it for the poller that flips the page on live switches.
+const SCHEME_URL = `http://127.0.0.1:${process.env.OPENCODE_SCHEME_PORT || 7391}/scheme`;
+
+function sessionBusEnv() {
+  const candidates = [];
+  if (process.env.XDG_RUNTIME_DIR) candidates.push(join(process.env.XDG_RUNTIME_DIR, "bus"));
+  if (typeof process.getuid === "function") candidates.push(`/run/user/${process.getuid()}/bus`);
+  for (const bus of candidates) {
+    try {
+      if (statSync(bus).isSocket()) return { ...process.env, DBUS_SESSION_BUS_ADDRESS: `unix:path=${bus}` };
+    } catch {}
+  }
+  return process.env;
+}
+
+function readGSettings(schema, key, env) {
+  try {
+    const out = execFileSync("gsettings", ["get", schema, key], {
+      env, encoding: "utf8", timeout: 2000, stdio: ["ignore", "pipe", "ignore"],
+    });
+    return out.trim().replace(/^'(.*)'$/, "$1");
+  } catch {
+    return "";
+  }
+}
+
+function systemScheme() {
+  const override = String(process.env.OPENCODE_OUTPUT_SCHEME || "").toLowerCase();
+  if (override === "dark" || override === "light") return override;
+  const env = sessionBusEnv();
+  const theme = readGSettings("org.cinnamon.desktop.interface", "gtk-theme", env)
+    || readGSettings("org.gnome.desktop.interface", "gtk-theme", env);
+  if (/dark/i.test(theme)) return "dark";
+  if (theme) return "light";
+  const pref = readGSettings("org.gnome.desktop.interface", "color-scheme", env);
+  return /prefer-dark/i.test(pref) ? "dark" : "light";
+}
 function loadTheme(name) {
   for (const base of THEME_DIRS) {
     try {
@@ -217,12 +257,17 @@ function loadTheme(name) {
   }
   return null;
 }
-function themeCss() {
+function schemeCss(scheme) {
   const dark = loadTheme("dark-harmony.css");
   const light = loadTheme("light.css");
-  if (!dark || !light) return FALLBACK_THEME_CSS;
-  // Pages follow the system scheme: light vars by default, dark vars only
-  // when the browser reports prefers-color-scheme: dark (see index.js).
+  // Both palettes are always emitted, selected by the html class: light by
+  // default, dark when the scheme says so (or when the poller adds .dark).
+  if (!dark || !light) {
+    return `
+    :root { color-scheme: light; ${FALLBACK_LIGHT_VARS} }
+    :root.dark { color-scheme: dark; ${FALLBACK_DARK_VARS} }
+  `;
+  }
   const pageVars = `
       --bg: var(--theme-background);
       --fg: var(--theme-foreground);
@@ -235,10 +280,32 @@ function themeCss() {
       --blockquote-border: color-mix(in srgb, var(--fg) 35%, var(--bg));
       --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg));`;
   return `
-    :root { ${light.vars}${pageVars} }
-    @media (prefers-color-scheme: dark) { :root { ${dark.vars} } }
+    :root { color-scheme: light; ${light.vars}${pageVars} }
+    :root.dark { color-scheme: dark; ${dark.vars} }
     ${dark.utilities}
   `;
+}
+
+// Follows live system scheme switches while the page is open (the scheme
+// service polls the desktop settings). The scheme baked into the HTML stays
+// authoritative if the service is unavailable.
+function schemeScript() {
+  return `<script>
+(() => {
+  const root = document.documentElement;
+  const apply = (scheme) => {
+    if (scheme === "dark" || scheme === "light") root.classList.toggle("dark", scheme === "dark");
+  };
+  const poll = () => {
+    fetch(${JSON.stringify(SCHEME_URL)}, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d) apply(d.scheme); })
+      .catch(() => {})
+      .then(() => { window.setTimeout(poll, 1500); });
+  };
+  poll();
+})();
+</script>`;
 }
 
 // ---- zoom persistence (Firefox per-URL zoom x baked page zoom) -----------
@@ -291,12 +358,13 @@ function openInBrowser(content, title) {
   let zoom = Number(config.zoom) > 0 ? Number(config.zoom) : 1;
   if (!(Number(config.zoom) > 0)) zoom = browserZoom();
   const zoomStyle = zoom && zoom !== 1 ? `\n    html { zoom: ${zoom}; }` : "";
+  const scheme = systemScheme();
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="en"${scheme === "dark" ? ' class="dark"' : ""}>
 <head>
   <meta charset="UTF-8">
   <title>${escapeHtml(title || "Cline Output")}</title>
-  <style>${zoomStyle}${themeCss()}
+  <style>${zoomStyle}${schemeCss(scheme)}
     html, body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 0.5rem 0.75rem; line-height: 1.7; background: var(--bg); color: var(--fg); max-width: none; margin: 0; overflow-wrap: break-word; }
     a { color: var(--link); text-decoration: none; }
     a:hover { text-decoration: underline; }
@@ -325,7 +393,7 @@ function openInBrowser(content, title) {
     p:first-child, h1:first-child, h2:first-child, h3:first-child { margin-top: 0; }
   </style>
 </head>
-<body>${markdownToHtml(markdownTableToHtml(content))}</body>
+<body>${markdownToHtml(markdownTableToHtml(content))}${schemeScript()}</body>
 </html>`;
   prune();
   const file = join(OUT_DIR, `output-${Date.now()}.html`);
