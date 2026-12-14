@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.2] - 2026-12-14
+
+### Fixed
+- No more black rectangle under the titlebar while a window loads: until the
+  first paint Firefox fills the content area with its own "blank canvas", whose
+  color comes from the (broken) content theme — dark here even on a light
+  desktop, and not changeable: the pref behind it (`browser.theme.content-theme`)
+  is reset by Firefox at startup and userChrome.css does not reach it. The
+  launcher now withdraws a window whose document has not loaded yet (the
+  document keeps loading, measured: the title flips within ~200 ms) and maps
+  and raises it as soon as the page is there, so the window appears already
+  painted. An already painted window is never withdrawn
+- `browser.display.background_color` and the tab-panel background do not affect
+  the canvas, so they are not used; traced with `OPENCODE_OUTPUT_TRACE=1`
+  (writes `~/.cache/opencode-browser-output/trace.log`)
+
 ## [2.4.1] - 2026-12-13
 
 ### Fixed

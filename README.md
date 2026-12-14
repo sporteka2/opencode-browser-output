@@ -273,3 +273,14 @@ That sheet also strips the `border-block-start` Firefox paints on
 the tab strip and toolbars collapsed to zero height the separator would sit
 directly under the Muffin titlebar, as a dark line on a light desktop and a
 light one on a dark desktop, since it follows the same broken detection.
+
+One flash is left, and it cannot be fixed from Firefox's side: until the
+document's first paint Firefox fills the content area with its "blank canvas",
+the color of the content theme — dark on this host whatever the desktop says
+(`browser.theme.content-theme` is reset by Firefox at startup,
+`browser.display.background_color` and the tab-panel background do not reach
+it). So the launcher withdraws a window whose page is not loaded yet — the
+document does keep loading while the window is unmapped, the title flips within
+a few hundred ms — and maps and raises it with the page already painted. A
+window that is already painted, which is the first one a Firefox instance opens,
+is never withdrawn.

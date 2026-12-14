@@ -14,9 +14,11 @@
 #   2. Removes previously deployed copies (the plugin `id` comes from the
 #      export, so the filename is free to change — still one instance).
 #   3. Copies themes/html-themes/*.css into ~/.opencode/plugin/themes/html-themes
-#   4. Installs and (re)starts the scheme service (systemd/opencode-scheme.service),
+#   4. Installs the launcher/viewer into ~/.local/bin (the plugin runs
+#      ~/.local/bin/opencode-output-browser).
+#   5. Installs and (re)starts the scheme service (systemd/opencode-scheme.service),
 #      which publishes the live desktop color scheme to open pages.
-#   5. Runs `opencode reload`.
+#   6. Runs `opencode reload`.
 #
 # USAGE
 #   ./deploy.sh              # deploy ~/Desktop/opencode-browser-output/index.js
@@ -50,6 +52,18 @@ else
 fi
 
 REPO_DIR="$(cd "$(dirname "$SRC")" && pwd)"
+
+# The plugin launches ~/.local/bin/opencode-output-browser, so a changed
+# launcher/viewer has to be installed too or the deployed plugin keeps running
+# the old one (deploy.sh used to skip them).
+BINDIR="${HOME}/.local/bin"
+mkdir -p "$BINDIR"
+for tool in opencode-output-browser opencode-output-viewer; do
+  if [[ -x "${REPO_DIR}/bin/${tool}" ]]; then
+    install -m 755 "${REPO_DIR}/bin/${tool}" "${BINDIR}/${tool}"
+    echo "installed: ${BINDIR}/${tool}"
+  fi
+done
 UNIT_SRC="${REPO_DIR}/systemd/opencode-scheme.service"
 if [[ -f "$UNIT_SRC" ]]; then
   NODE_BIN="${NODE_BIN:-$(command -v node || echo /usr/local/bin/node)}"

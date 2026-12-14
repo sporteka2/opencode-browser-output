@@ -589,10 +589,11 @@ async function openInBrowser(content, label) {
     cmd = existsSync(LAUNCHER) ? `"${LAUNCHER}" "${file}"` : `xdg-open "${file}"`;
   }
   // Fire-and-forget: execSync(xdg-open) blocked the event loop for up to its
-  // timeout and died with ETIMEDOUT whenever the browser was busy — the file
+  // timeout and died with ETIMEDOUT whenever the browser is busy — the file
   // was already written, so the launch itself must not be able to fail the open.
-  // Not detached: the launcher exits as soon as the window exists (or after
-  // ~15s with code 1), so its exit code tells us whether a window really opened.
+  // Not detached: the launcher exits once the window shows the page (or after
+  // its wait loop with code 1), so its exit code tells us whether a window really
+  // opened.
   try {
     const child = spawn(cmd, { shell: true, stdio: "ignore" });
     child.on("error", (e) => debugLog("Failed to open browser:", e.message));
@@ -697,7 +698,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.1 (canvas background, smooth scroll off)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.2 (canvas background, smooth scroll off)\n`); } catch {}
 
 export default {
   id: "browser-output",
