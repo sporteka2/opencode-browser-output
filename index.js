@@ -170,7 +170,10 @@ function tableLinesToHtml(lines) {
 
   let html = "<table>";
   html += "<thead><tr>" + headers.map(h => `<th>${inlineLinksHtml(h)}</th>`).join("") + "</tr></thead>";
-  html += "<tbody>" + rows.map(r => "<tr>" + r.map(c => `<td>${inlineLinksHtml(c)}</td>`).join("") + "</tr>").join("") + "</tbody>";
+  html += "<tbody>" + rows.map(r => "<tr>" + r.map((c, i) => {
+    const label = headers[i] ? ` data-label="${escapeHtml(headers[i])}"` : "";
+    return `<td${label}>${inlineLinksHtml(c)}</td>`;
+  }).join("") + "</tr>").join("") + "</tbody>";
   html += "</table>";
   return html;
 }
@@ -491,6 +494,44 @@ function schemeCss(scheme) {
   `;
 }
 
+// Tables in an output can be wider than the window. Wrap each one in a
+// scrolling container and tag the cells with their header text, so narrow
+// viewports can switch to the stacked card layout in CSS instead of squeezing
+// the table off-screen. This runs on the rendered DOM, so tables that came from
+// markdown, raw HTML or an older output are all adapted the same way.
+function tableFitScript() {
+  return `<script>
+(() => {
+  const wrapTable = (table) => {
+    const parent = table.parentElement;
+    if (!parent) return null;
+    if (parent.classList.contains("table-wrap")) return parent;
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap";
+    parent.insertBefore(wrap, table);
+    wrap.appendChild(table);
+    return wrap;
+  };
+
+  document.querySelectorAll("table").forEach((table) => {
+    wrapTable(table);
+    const headers = Array.from(table.querySelectorAll("thead th")).map((th) =>
+      (th.textContent || "").trim()
+    );
+    const rows = table.tBodies && table.tBodies.length
+      ? Array.from(table.tBodies).flatMap((body) => Array.from(body.rows))
+      : Array.from(table.rows).filter((row) => !row.closest("thead"));
+    rows.forEach((row) => {
+      Array.from(row.cells).forEach((cell, i) => {
+        if (headers[i]) cell.setAttribute("data-label", headers[i]);
+        else cell.removeAttribute("data-label");
+      });
+    });
+  });
+})();
+</script>`;
+}
+
 // Follows live system scheme switches while the page is open (the scheme
 // service polls the desktop settings). The scheme baked into the HTML stays
 // authoritative if the service is unavailable.
@@ -531,6 +572,7 @@ async function openInBrowser(content, label) {
 <html lang="en"${scheme === "dark" ? ' class="dark"' : ""}>
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(title)}</title>
   <style>${zoomStyle}${schemeCss(scheme)}
     html, body { font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; padding: 0.5rem 0.75rem; line-height: 1.7; background: var(--bg); color: var(--fg); max-width: none; margin: 0; overflow-wrap: break-word; }
@@ -553,16 +595,33 @@ async function openInBrowser(content, label) {
     ul, ol { margin: 0.5rem 0 0.5rem 1.5rem; }
     li { margin: 0.25rem 0; }
     li::marker { color: var(--muted); }
-    table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: 0.95rem; }
+    .table-wrap { margin: 1rem 0; max-width: 100%; overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; min-width: max-content; margin: 0; font-size: 0.95rem; }
     th, td { border: 1px solid var(--table-border); padding: 0.5rem 0.75rem; text-align: left; word-break: break-word; }
     th { background-color: var(--th-bg); font-weight: 600; }
     tr:nth-child(even) { background-color: var(--tr-even); }
+    /* Small viewports: stack each table into label/value cards instead of forcing
+       horizontal scrolling for every table. Wide cells still wrap inside a row. */
+    @media (max-width: 700px) {
+      .table-wrap { overflow-x: visible; }
+      table, thead, tbody, tr, th, td { display: block; width: 100%; min-width: 0; }
+      /* Keep the header row in the a11y tree, but out of the visible card. */
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+      tbody tr { margin: 0 0 0.75rem; border: 1px solid var(--table-border); border-radius: 6px; overflow: hidden; }
+      tbody tr:nth-child(even) { background-color: var(--tr-even); }
+      tbody td { position: relative; padding: 0.55rem 0.75rem; border: none; border-bottom: 1px solid var(--table-border); }
+      /* Only cells with a column label reserve space for that label; empty-header
+         columns stay full-width instead of leaving a blank gutter. */
+      tbody td[data-label] { padding-left: 45%; }
+      tbody td:last-child { border-bottom: none; }
+      tbody td[data-label]::before { content: attr(data-label); position: absolute; top: 0.55rem; left: 0.75rem; width: 38%; padding-right: 0.75rem; color: var(--muted); font-weight: 600; }
+    }
     hr { border: none; border-top: 1px solid var(--hr-color); margin: 1.5rem 0; }
     p { margin: 0.5rem 0; }
     p:first-child, h1:first-child, h2:first-child, h3:first-child { margin-top: 0; }
   </style>
 </head>
-<body>${processedContent}${schemeScript()}</body>
+<body>${processedContent}${tableFitScript()}${schemeScript()}</body>
 </html>`;
 
   prune();
@@ -698,7 +757,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.2 (canvas background, smooth scroll off)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.3 (canvas background, smooth scroll off, adaptive tables)\n`); } catch {}
 
 export default {
   id: "browser-output",

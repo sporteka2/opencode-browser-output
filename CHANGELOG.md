@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.3] - 2026-12-16
+
+### Added
+- Adaptive tables: every table in an output page is wrapped in a scrolling
+  container. Markdown tables carry `data-label` attributes from their header
+  row, so on viewports up to 700 px wide the table turns into stacked label/value
+  cards instead of being compressed or scrolling horizontally. Raw HTML tables in
+  the response are wrapped and labelled by the page script as well
+
 ## [2.4.2] - 2026-12-14
 
 ### Fixed
