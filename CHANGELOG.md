@@ -11,6 +11,14 @@ All notable changes to this project will be documented in this file.
   cards instead of being compressed or scrolling horizontally. Raw HTML tables in
   the response are wrapped and labelled by the page script as well
 
+## [2.4.4] - 2026-12-16
+
+### Changed
+- Table adaptation now keeps tables as tables: wide tables keep their column
+  layout and scroll horizontally inside their own container instead of being
+  stacked into label/value cards. Small viewports only reduce cell padding;
+  `data-label` and the card rules are gone
+
 ## [2.4.2] - 2026-12-14
 
 ### Fixed
