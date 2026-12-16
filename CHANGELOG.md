@@ -19,6 +19,15 @@ All notable changes to this project will be documented in this file.
   stacked into label/value cards. Small viewports only reduce cell padding;
   `data-label` and the card rules are gone
 
+## [2.4.5] - 2026-12-16
+
+### Fixed
+- Cell text in tables wraps again: `min-width: max-content` kept every cell on
+  one long line, which prevented wrapping even inside `.table-wrap`. Cells now
+  use normal white-space with `overflow-wrap: anywhere`, so long words and URLs
+  break inside the cell; horizontal scrolling only remains for cells whose
+  unbreakable min-content is wider than the window
+
 ## [2.4.2] - 2026-12-14
 
 ### Fixed

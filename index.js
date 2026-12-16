@@ -577,13 +577,16 @@ async function openInBrowser(content, label) {
     li { margin: 0.25rem 0; }
     li::marker { color: var(--muted); }
     .table-wrap { margin: 1rem 0; max-width: 100%; overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; min-width: max-content; margin: 0; font-size: 0.95rem; }
-    th, td { border: 1px solid var(--table-border); padding: 0.5rem 0.75rem; text-align: left; word-break: break-word; }
+    table { border-collapse: collapse; width: 100%; margin: 0; font-size: 0.95rem; }
+    /* Cell text must wrap instead of forcing one long line: normal white-space,
+       soft breaks at any character for unbreakable tokens (URLs, long words) and
+       a hard break-word fallback. The wrapper still scrolls only when a cell's
+       unbreakable min-content is wider than the viewport. */
+    th, td { border: 1px solid var(--table-border); padding: 0.5rem 0.75rem; text-align: left; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
     th { background-color: var(--th-bg); font-weight: 600; }
     tr:nth-child(even) { background-color: var(--tr-even); }
-    /* Small viewports: the table stays a table. Wide tables keep their column
-       layout and scroll horizontally inside .table-wrap; the reduced padding
-       only makes more of the scrollable area fit in the window. */
+    /* Small viewports: the table stays a table, but cell padding shrinks so more
+       of the wrapped text fits on screen. */
     @media (max-width: 700px) {
       th, td { padding: 0.4rem 0.55rem; }
     }
@@ -728,7 +731,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.4 (canvas background, smooth scroll off, adaptive tables)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.5 (canvas background, smooth scroll off, table cell wrap)\n`); } catch {}
 
 export default {
   id: "browser-output",

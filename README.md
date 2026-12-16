@@ -9,7 +9,7 @@ Useful when you have a small screen: no need to keep scrolling up in the termina
 ## Features
 
 - Opens only the **final** assistant response (not intermediate steps)
-- Tables follow the window: every table keeps its column layout and scrolls horizontally inside its own container when it is wider than the viewport
+- Tables follow the window: cell text wraps inside its column, and the table scrolls horizontally only when a cell contains unbreakable content wider than the viewport
 
 ## Installation
 
