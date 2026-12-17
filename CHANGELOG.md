@@ -28,6 +28,14 @@ All notable changes to this project will be documented in this file.
   break inside the cell; horizontal scrolling only remains for cells whose
   unbreakable min-content is wider than the window
 
+## [2.4.6] - 2026-12-17
+
+### Fixed
+- Empty blockquote lines no longer render as stray `>` signs. A bare `>` (or
+  `> ` / `>`) used to escape as a literal `>` because the quote regex
+  required content after the marker; the renderer now consumes empty marker
+  lines and drops them instead of showing them where the source had blank lines
+
 ## [2.4.2] - 2026-12-14
 
 ### Fixed

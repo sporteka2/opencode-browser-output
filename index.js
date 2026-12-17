@@ -232,8 +232,11 @@ function markdownToHtml(text) {
   const anchors = [];
   text = linkifyText(text, anchors);
 
+  // A bare `>` is an empty blockquote line, not content: it must not survive as
+  // a literal `>` after escaping. The regex therefore captures zero-length
+  // lines too, and the replacement drops them.
   const blockquotes = [];
-  text = text.replace(/^(?:&gt;|>)[ \t]?(.+)$/gm, (_, line) => {
+  text = text.replace(/^(?:&gt;|>)[ \t]*(.*)$/gm, (_, line) => {
     const token = `\u0000QUOTE${blockquotes.length}\u0000`;
     blockquotes.push(line);
     return token;
@@ -270,7 +273,12 @@ function markdownToHtml(text) {
     const cls = cb.lang ? ` class="language-${cb.lang}"` : "";
     return `<pre><code${cls}>${escapeHtml(cb.code)}</code></pre>`;
   });
-  html = html.replace(/\u0000QUOTE(\d+)\u0000/g, (_, i) => `<blockquote>${escapeHtml(blockquotes[+i])}</blockquote>`);
+  html = html.replace(/\u0000QUOTE(\d+)\u0000/g, (_, i) => {
+    const quoted = blockquotes[+i];
+    // Empty `>` lines become nothing: a visible empty block or a stray `>`
+    // would be noise where the source only intended a blank quote line.
+    return quoted.trim() ? `<blockquote>${escapeHtml(quoted)}</blockquote>` : "";
+  });
   html = html.replace(/\u0000TABLE(\d+)\u0000/g, (_, i) => tables[+i]);
 
   html = html.replace(/<p>\s*<\/p>/g, "");
@@ -731,7 +739,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.5 (canvas background, smooth scroll off, table cell wrap)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.6 (canvas background, table cell wrap, empty quote markers)\n`); } catch {}
 
 export default {
   id: "browser-output",
