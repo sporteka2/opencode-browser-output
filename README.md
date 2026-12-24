@@ -133,6 +133,38 @@ install -Dm755 bin/opencode-output-viewer bin/opencode-output-browser ~/.local/b
 The browser entry point uses the Firefox profile by default and the viewer only
 as a fallback; swap the order in `bin/opencode-output-browser` to prefer it.
 
+## Pi extension (`pi/`)
+
+`pi/` is a port of this plugin for [Pi](https://pi.dev). It renders the same
+themed HTML pages and opens them through the same `~/.local/bin/opencode-output-browser`
+launcher, `opencode-open://` link handler, `scheme-server`, themes and
+`~/.cache/opencode-browser-output/` output directory.
+
+Install (symlink into Pi's auto-discovered extension directory), then run
+`/reload` in Pi:
+
+```bash
+bash pi/deploy.sh
+```
+
+What maps to what:
+
+| OpenCode plugin | Pi extension |
+|---|---|
+| `session.text.delta` / `session.text.ended` | `message_end` (assistant text blocks) |
+| `session.idle` | `agent_settled` (final, after retries/compaction) |
+| `session.tool.called` (question tools) | `tool_execution_start` (`question` tools or `question`/`options` args) |
+| `form.created` | `ui_prompt_start` fallback (title + pending text) |
+| `session.execution.failed` (`openErrors`) | `message_end` with `stopReason === "error"` (`openErrors`) |
+| `ctx.session.get().title` | `ctx.sessionManager.getSessionName()` |
+
+The window title is the Pi session name (or session file name). Configuration
+(`openErrors`, zoom) is shared with the OpenCode plugin:
+`~/.config/opencode-browser-output/config.json`. Pi's own log and dedup claim
+file live in `~/.cache/pi-browser-output/`, so the two harnesses never suppress
+each other's windows. The `/browser-output` command reopens the last assistant
+response on demand.
+
 ## Requirements
 
 - Any browser set as system default, or the optional launcher above
