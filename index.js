@@ -12,6 +12,22 @@ const childSessions = new Set();
 // sessionID -> last text key seen for that session (questions can belong to a
 // different session than the one that produced the previous output window).
 const lastTextBySession = new Map();
+// Compaction streams its summary like a normal assistant message and then ends
+// the execution, which used to open a browser window with the summary text —
+// output the user never asked for. Track sessions that are compacting and the
+// text keys produced during that window, and never open those.
+const compactingSessions = new Set();
+const compactionKeys = new Set();
+// sessionID -> text keys that existed when compaction started. Mid-turn
+// auto-compaction keeps streaming the turn's own message; only keys that first
+// appear during the compaction window (the summary) may be suppressed.
+const compactionBaseKeys = new Map();
+function markCompactionKey(sessionID, key) {
+  if (!sessionID || !compactingSessions.has(sessionID)) return;
+  const base = compactionBaseKeys.get(sessionID);
+  if (base && base.has(key)) return;
+  compactionKeys.add(key);
+}
 let lastKey = null;
 let openedKey = null;
 // SessionID of the last event seen, resolved to a session title for the label.
@@ -739,7 +755,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.6 (canvas background, table cell wrap, empty quote markers)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.7 (no window for compaction output)\n`); } catch {}
 
 export default {
   id: "browser-output",
@@ -752,6 +768,10 @@ export default {
       const text = key ? texts.get(key) : "";
       if (!text || text.trim().length < 3) {
         debugLog("SKIP open (" + reason + ") key=", key);
+        return;
+      }
+      if (compactionKeys.has(key) || compactingSessions.has(lastSessionID)) {
+        debugLog("SKIP open (" + reason + ") compaction output:", key);
         return;
       }
       if (key === openedKey) {
@@ -784,6 +804,7 @@ export default {
           lastKey = key;
           if (data.sessionID) lastTextBySession.set(data.sessionID, key);
           texts.set(key, (texts.get(key) || "") + (data.delta || ""));
+          markCompactionKey(data.sessionID, key);
         } else if (type === "session.text.ended") {
           const id = data.assistantMessageID || data.sessionID;
           if (data.sessionID) lastSessionID = data.sessionID;
@@ -791,17 +812,47 @@ export default {
           lastKey = key;
           if (data.sessionID) lastTextBySession.set(data.sessionID, key);
           if (typeof data.text === "string" && data.text.length) texts.set(key, data.text);
+          markCompactionKey(data.sessionID, key);
           debugLog("TEXT ENDED:", key, "len=", (texts.get(key) || "").length);
         } else if (type === "session.created") {
           // Remember subagent sessions: the stream may not replay this event
           // for sessions created before the plugin loaded.
           if (data.parentID) childSessions.add(data.sessionID);
           else childSessions.delete(data.sessionID);
+        } else if (type === "session.compaction.started") {
+          // Everything streamed until compaction.ended/failed belongs to the
+          // summary, not to a user-visible answer: never open it.
+          if (data.sessionID) {
+            compactingSessions.add(data.sessionID);
+            compactionBaseKeys.set(data.sessionID, new Set(texts.keys()));
+            lastSessionID = data.sessionID;
+          }
+          debugLog("COMPACTION STARTED:", data.sessionID, "reason=", data.reason);
+        } else if (type === "session.compaction.ended" || type === "session.compaction.failed") {
+          const sid = data.sessionID;
+          if (sid) {
+            compactingSessions.delete(sid);
+            // Safety net for builds where the summary's text events land
+            // after this event: suppress the session's newest key if it
+            // first appeared during the compaction window.
+            const newest = lastTextBySession.get(sid);
+            const base = compactionBaseKeys.get(sid);
+            if (newest && (!base || !base.has(newest))) compactionKeys.add(newest);
+            compactionBaseKeys.delete(sid);
+          }
+          debugLog("COMPACTION " + (type === "session.compaction.failed" ? "FAILED" : "ENDED") + ":", data.sessionID);
+        } else if (type === "session.compaction.delta") {
+          // Summary body streams here and via the text events; the keys are
+          // already marked as compaction output, nothing else to do.
         } else if (type === "session.step.ended") {
           const finish = data.finish;
           if (finish && finish !== "tool-calls" && finish !== "unknown") {
             if (await isChildSession(data.sessionID)) {
               debugLog("SKIP open (subagent step):", data.sessionID, finish);
+              continue;
+            }
+            if (compactingSessions.has(data.sessionID)) {
+              debugLog("SKIP open (compaction step):", data.sessionID, finish);
               continue;
             }
             if (data.sessionID) lastSessionID = data.sessionID;
@@ -822,6 +873,9 @@ export default {
           await maybeOpen("idle");
           texts.clear();
           lastTextBySession.clear();
+          compactionKeys.clear();
+          compactingSessions.clear();
+          compactionBaseKeys.clear();
           toolNames.clear();
           lastKey = null;
         } else if (type === "form.created") {

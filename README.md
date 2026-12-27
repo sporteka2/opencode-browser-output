@@ -9,6 +9,8 @@ Useful when you have a small screen: no need to keep scrolling up in the termina
 ## Features
 
 - Opens only the **final** assistant response (not intermediate steps)
+- Compaction never opens a window: the summary text is suppressed, so a plain
+  compact does not pop up a browser with output nobody asked for
 - Tables follow the window: cell text wraps inside its column, and the table scrolls horizontally only when a cell contains unbreakable content wider than the viewport
 
 ## Installation

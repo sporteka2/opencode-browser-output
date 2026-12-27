@@ -36,6 +36,18 @@ All notable changes to this project will be documented in this file.
   required content after the marker; the renderer now consumes empty marker
   lines and drops them instead of showing them where the source had blank lines
 
+## [2.4.7] - 2026-12-27
+
+### Fixed
+- Compaction no longer opens a browser window. The compaction summary is
+  streamed like a normal assistant message and ends with
+  `session.execution.succeeded`, so a plain compaction used to pop up a window
+  with summary text nobody asked for. The plugin now tracks
+  `session.compaction.started/delta/ended/failed`, marks text keys produced
+  during the compaction window (only keys that first appear there, so a
+  mid-turn auto-compaction cannot suppress the turn's own answer) and skips
+  opening them
+
 ## [2.4.2] - 2026-12-14
 
 ### Fixed
