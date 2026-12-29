@@ -254,7 +254,9 @@ mkdir -p "$(dirname "$LOG")"
 # GTK_CSD=0 makes Firefox stop drawing its own titlebar, so Muffin draws the
 # real one (with the window buttons); without it Firefox keeps a "no
 # decorations" hint and the window has no WM titlebar at all.
-GTK_CSD=0 "$FF" --class opencode-output --profile "$PROFILE" --new-window "$@" >>"$LOG" 2>&1 &
+# setsid: Firefox gets its own session, so killing the OpenCode process (or
+# its process group) does not close the output windows.
+GTK_CSD=0 setsid "$FF" --class opencode-output --profile "$PROFILE" --new-window "$@" >>"$LOG" 2>&1 &
 ffpid=$!
 launched_at=$(date +%s%3N)
 

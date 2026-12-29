@@ -457,7 +457,7 @@ export async function openInBrowser(content, label) {
     em { font-style: italic; }
     code { font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Mono', monospace; font-size: 0.9em; background: var(--code-bg); padding: 0.15rem 0.4rem; border-radius: 4px; overflow-wrap: anywhere; }
     pre { margin: 1rem 0; padding: 1rem; background: var(--code-bg); border: 1px solid var(--table-border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; }
-    pre code { background: transparent; padding: 0; font-size: 0.85rem; line-height: 1.6; }
+    pre code { background: transparent; padding: 0; line-height: 1.6; }
     .language-javascript, .language-js, .language-python, .language-py, .language-json { color: var(--theme-yellow); }
     .language-typescript, .language-ts, .language-go, .language-css { color: var(--theme-bright-cyan); }
     .language-rust, .language-rs, .language-bash, .language-sh, .language-markdown, .language-md { color: var(--theme-bright-green); }

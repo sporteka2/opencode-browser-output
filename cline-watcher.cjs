@@ -10,10 +10,12 @@
  * ~/.cline/data/sessions/<id>/<id>.messages.json, so watching that file is
  * deterministic and needs no Cline internals.
  *
- * Fires once per completed assistant message: the file is debounced (writes
- * keep arriving while a turn streams), then the last assistant text is
- * rendered into the same themed page the OpenCode plugin produces and opened
- * through the same launcher (DISPLAY/XAUTHORITY recovery, dedicated profile).
+ * Fires once per completed assistant turn: the file is debounced (writes keep
+ * arriving while a turn streams) and assistant output is settled per session
+ * (intermediate messages between tool calls collapse into one window), then the
+ * final assistant text is rendered into the same themed page the OpenCode
+ * plugin produces and opened through the same launcher (DISPLAY/XAUTHORITY
+ * recovery, dedicated profile).
  *
  * Usage:  node cline-watcher.js           (foreground, logs to watcher.log)
  *         bash cline-watcher.sh start|stop|status
@@ -37,6 +39,11 @@ const OUT_DIR = join(HOME, ".cache", "opencode-browser-output");
 const LAUNCHER = join(HOME, ".local", "bin", "opencode-output-browser");
 const MAX_FILES = 500;
 const DEBOUNCE_MS = 1500;
+// Wait this long after the last assistant message of a session before opening a
+// window. A turn can emit several intermediate assistant messages between tool
+// calls; the settle window collapses that burst into one window at the end of
+// the turn (mirrors the compaction-window suppression in the OpenCode plugin).
+const OPEN_SETTLE_MS = 2500;
 
 mkdirSync(CACHE_DIR, { recursive: true });
 mkdirSync(OUT_DIR, { recursive: true });
@@ -375,7 +382,7 @@ function openInBrowser(content, title) {
     em { font-style: italic; }
     code { font-family: 'SF Mono', 'Monaco', 'Inconsolata', 'Fira Mono', monospace; font-size: 0.9em; background: var(--code-bg); padding: 0.15rem 0.4rem; border-radius: 4px; overflow-wrap: anywhere; }
     pre { margin: 1rem 0; padding: 1rem; background: var(--code-bg); border: 1px solid var(--table-border); border-radius: 6px; white-space: pre-wrap; overflow-wrap: break-word; word-break: break-word; }
-    pre code { background: transparent; padding: 0; font-size: 0.85rem; line-height: 1.6; }
+    pre code { background: transparent; padding: 0; line-height: 1.6; }
     .language-javascript, .language-js, .language-python, .language-py, .language-json { color: var(--theme-yellow); }
     .language-typescript, .language-ts, .language-go, .language-css { color: var(--theme-bright-cyan); }
     .language-rust, .language-rs, .language-bash, .language-sh, .language-markdown, .language-md { color: var(--theme-bright-green); }
@@ -451,6 +458,38 @@ function assistantTextOf(message) {
   return parts.filter((p) => p && p.type === "text" && typeof p.text === "string").map((p) => p.text).join("\n\n").trim();
 }
 
+// Per-session settle debounce: collapse intermediate assistant messages
+// (between tool calls) of one turn into a single window open after quiet.
+const pendingOpen = new Map(); // sessionKey -> { timer, sig, text, label, lastId }
+
+function cancelPending(sessionKey) {
+  const entry = pendingOpen.get(sessionKey);
+  if (entry) { clearTimeout(entry.timer); pendingOpen.delete(sessionKey); }
+}
+
+function doOpen(sessionKey, lastId, sig, text, label) {
+  if (lastOpened.get(sessionKey) === sig) return;
+  // safety net: another instance already opened this exact output.
+  try {
+    const cur = JSON.parse(readFileSync(CLAIM_FILE, "utf8") || "{}");
+    if (typeof cur.key === "string" && cur.key === sig) return;
+  } catch {}
+  lastOpened.set(sessionKey, sig);
+  rememberOpened(sig);
+  log("SESSION:", sessionKey, "msg:", lastId || "?", "len:", text.length, "label:", label);
+  openInBrowser(text, label);
+}
+
+function scheduleOpen(sessionKey, text, lastId, label) {
+  cancelPending(sessionKey);
+  const sig = `${sessionKey}#${lastId || ""}#${text.length}`;
+  const timer = setTimeout(() => {
+    pendingOpen.delete(sessionKey);
+    doOpen(sessionKey, lastId, sig, text, label);
+  }, OPEN_SETTLE_MS);
+  pendingOpen.set(sessionKey, { timer, sig, text, label });
+}
+
 function processFile(file) {
   let data;
   try { data = JSON.parse(readFileSync(file, "utf8")); } catch { return; }
@@ -465,13 +504,11 @@ function processFile(file) {
   if (!last || last.role !== "assistant") return;
   const text = assistantTextOf(last);
   if (text.length < 3) return;
-  const sig = `${sessionKey}#${last.id || last.ts || ""}#${text.length}`;
-  if (lastOpened.get(sessionKey) === sig || (lastOpened.size === 0 && lastOpenedKey(sessionKey) === sig)) return;
-  lastOpened.set(sessionKey, sig);
-  rememberOpened(sig);
   const label = sessionLabel(sessionKey) || `Cline Output — ${sessionKey}`;
-  log("SESSION:", sessionKey, "msg:", last.id || "?", "len:", text.length, "label:", label);
-  openInBrowser(text, label);
+  // Don't open immediately: intermediate assistant messages between tool calls
+  // are part of the same turn. Wait for the session to go quiet so the burst
+  // collapses into one window at end of turn.
+  scheduleOpen(sessionKey, text, last.id || last.ts || "", label);
 }
 
 const debounce = new Map(); // file -> timer

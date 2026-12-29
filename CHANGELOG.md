@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.9] - 2026-12-29
+
+### Fixed
+- Code blocks (`pre`/`pre code`) no longer render their text at 0.85rem.
+  The `pre code` rule shrank the block's text below the rest of the page
+  text; the block now uses the same font size as the surrounding text
+
+## [2.4.8] - 2026-12-28
+
+### Fixed
+- Output windows no longer close when the OpenCode process is terminated.
+  The launcher now starts Firefox via `setsid`, so Firefox gets its own
+  session instead of staying in the launcher's process group (the OpenCode
+  service's group); killing the service or its process group leaves the
+  open output windows alive
+
+### Fixed
+- The Cline watcher no longer opens a window for every intermediate
+  assistant message (messages between tool calls of the same turn). Output
+  is now settled per session: a new assistant message within the settle
+  window (2.5 s) resets the pending open, so one turn collapses into a
+  single window at the end of the turn
+
 ## [2.4.3] - 2026-12-16
 
 ### Added
