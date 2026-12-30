@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.11] - 2026-12-30
+
+### Fixed
+- A status message written while a background shell is running no longer opens
+  its own browser window. The assistant can start a background shell and end
+  its turn with a short note ("Жду результат опроса…"), then OpenCode injects
+  the shell result later as a synthetic message and resumes the session; the
+  note is not the final answer yet. `session.shell.started`/`session.shell.ended`
+  are now tracked per session, and text that becomes due while a shell is
+  running is held back. The real answer after the shell completes still opens
+
 ## [2.4.10] - 2026-12-30
 
 ### Fixed

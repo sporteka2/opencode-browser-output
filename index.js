@@ -35,6 +35,24 @@ function dropDeferred(sessionID, reason) {
   deferredSteps.delete(sessionID);
   debugLog("DROP deferred (" + reason + "):", key);
 }
+// Background shell handling: an assistant can start a background shell and
+// end its turn with a short status note ("жду результат…"); OpenCode injects
+// the shell result later as a synthetic message and resumes the session. The
+// status note is not the final answer, so its window must not open. Track
+// running shells per session and remember which text keys were held back.
+const activeShells = new Map(); // sessionID -> running shell count
+const shellSessions = new Map(); // shell id -> sessionID
+const shellWait = new Set(); // sessions with a background shell started this turn
+const shellWaitKeys = new Set(); // text keys held back while waiting for a shell
+function rememberShellWaitKey(key) {
+  shellWaitKeys.add(key);
+  if (shellWaitKeys.size > 500) {
+    for (const k of shellWaitKeys) {
+      if (shellWaitKeys.size <= 250) break;
+      shellWaitKeys.delete(k);
+    }
+  }
+}
 function markCompactionKey(sessionID, key) {
   if (!sessionID || !compactingSessions.has(sessionID)) return;
   const base = compactionBaseKeys.get(sessionID);
@@ -770,7 +788,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.10 (skip introductory step output)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.11 (hold background shell status output)\n`); } catch {}
 
 export default {
   id: "browser-output",
@@ -796,6 +814,11 @@ export default {
       const deferredKey = lastSessionID ? deferredSteps.get(lastSessionID) : null;
       if (deferredKey && key === deferredKey && !reason.startsWith("step:length:fallback")) {
         debugLog("SKIP open (" + reason + ") deferred step:length intro:", key);
+        return;
+      }
+      if ((lastSessionID && shellWait.has(lastSessionID)) || shellWaitKeys.has(key)) {
+        rememberShellWaitKey(key);
+        debugLog("SKIP open (" + reason + ") background shell running:", key);
         return;
       }
       debugLog("FINISHED (" + reason + "):", key, "len=", text.length);
@@ -858,6 +881,30 @@ export default {
             dropDeferred(data.sessionID, "newer text");
           }
           debugLog("TEXT ENDED:", key, "len=", (texts.get(key) || "").length);
+        } else if (type === "shell.created") {
+          const info = data.info || {};
+          const shellID = info.id || data.id;
+          const sid = info.metadata?.sessionID || info.sessionID || data.sessionID;
+          if (shellID && sid && !shellSessions.has(shellID)) {
+            shellSessions.set(shellID, sid);
+            activeShells.set(sid, (activeShells.get(sid) || 0) + 1);
+            shellWait.add(sid);
+            lastSessionID = sid;
+            debugLog("SHELL CREATED:", shellID, sid);
+          }
+        } else if (type === "shell.exited" || type === "shell.deleted") {
+          const shellID = data.id || data.info?.id;
+          const sid = shellID ? shellSessions.get(shellID) : null;
+          if (sid) {
+            shellSessions.delete(shellID);
+            const left = (activeShells.get(sid) || 1) - 1;
+            if (left > 0) activeShells.set(sid, left);
+            else {
+              activeShells.delete(sid);
+              shellWait.delete(sid);
+            }
+            debugLog("SHELL DONE:", shellID, sid, "left=", Math.max(0, left));
+          }
         } else if (type === "session.created") {
           // Remember subagent sessions: the stream may not replay this event
           // for sessions created before the plugin loaded.
@@ -923,10 +970,12 @@ export default {
           if (await isChildSession(data.sessionID)) continue;
           await flushDeferred(data.sessionID, "execution");
           await maybeOpen("execution");
+          if (data.sessionID) shellWait.delete(data.sessionID);
         } else if (type === "session.idle") {
           if (data.sessionID) lastSessionID = data.sessionID;
           await flushDeferred(data.sessionID, "idle");
           await maybeOpen("idle");
+          if (data.sessionID) shellWait.delete(data.sessionID);
           deferredSteps.clear();
           texts.clear();
           lastTextBySession.clear();
@@ -944,6 +993,7 @@ export default {
           }
         } else if (type === "session.execution.failed" || type === "session.execution.interrupted") {
           dropDeferred(data.sessionID, "execution failed/interrupted");
+          if (data.sessionID) shellWait.delete(data.sessionID);
           debugLog("EXECUTION " + (type === "session.execution.failed" ? "FAILED" : "INTERRUPTED") + ":", JSON.stringify(data).slice(0, 800));
           if (!config.openErrors) {
             debugLog("SKIP open (error) disabled in config, set openErrors=true to enable");
@@ -980,6 +1030,8 @@ export default {
             debugLog("QUESTION TOOL CALLED:", toolName, JSON.stringify(data.input || {}).slice(0, 300));
             openQuestionTool(toolName, data.input, data.sessionID, data.assistantMessageID);
           }
+        } else if (type.startsWith("shell.")) {
+          debugLog("SHELL EVENT (ignored):", type, JSON.stringify(data).slice(0, 200));
         }
           }
         } catch (e) {
