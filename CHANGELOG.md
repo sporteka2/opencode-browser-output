@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.10] - 2026-12-30
+
+### Fixed
+- Introductory/preliminary assistant text from a `session.step.ended` event
+  with `finish: "length"` no longer opens a browser window by itself. Such a
+  step is cut off before completion and is usually just the assistant's short
+  preamble before continuing with tool calls and a later answer (e.g.
+  `output-1798614015737.html` with only "Задача ясна… Правлю main.c").
+  Its text is now held per session until the turn settles: newer text drops
+  the preamble, while a genuinely truncated final answer with no newer text
+  is opened as a fallback at `execution.succeeded`/`session.idle`
+
 ## [2.4.9] - 2026-12-29
 
 ### Fixed

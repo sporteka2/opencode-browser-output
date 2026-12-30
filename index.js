@@ -22,6 +22,19 @@ const compactionKeys = new Set();
 // auto-compaction keeps streaming the turn's own message; only keys that first
 // appear during the compaction window (the summary) may be suppressed.
 const compactionBaseKeys = new Map();
+// A step ended with finish="length" is cut off before the step completes:
+// in practice it is often just the assistant's short preamble before it
+// continues with tool calls and a later, real answer. Opening it immediately
+// produces a window with only that preamble. Hold such text per session until
+// the turn settles: newer text drops the preamble, and if nothing newer
+// arrives, flushDeferred opens it as a fallback so no output is lost.
+const deferredSteps = new Map();
+function dropDeferred(sessionID, reason) {
+  if (!sessionID || !deferredSteps.has(sessionID)) return;
+  const key = deferredSteps.get(sessionID);
+  deferredSteps.delete(sessionID);
+  debugLog("DROP deferred (" + reason + "):", key);
+}
 function markCompactionKey(sessionID, key) {
   if (!sessionID || !compactingSessions.has(sessionID)) return;
   const base = compactionBaseKeys.get(sessionID);
@@ -728,6 +741,7 @@ async function openQuestionForm(form, formSessionID) {
     debugLog("SKIP open (question) already claimed by another instance:", openKey);
     return;
   }
+  dropDeferred(sid, "question");
   // The text shown with the question must not be opened again on step:stop.
   if (pendingKey) openedKey = pendingKey;
   if (sid) lastSessionID = sid;
@@ -750,12 +764,13 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
     debugLog("SKIP open (question) already claimed by another instance:", openKey);
     return;
   }
+  dropDeferred(sid, "question");
   if (pendingKey) openedKey = pendingKey;
   if (sid) lastSessionID = sid;
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.9 (no window for compaction output)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.10 (skip introductory step output)\n`); } catch {}
 
 export default {
   id: "browser-output",
@@ -778,6 +793,11 @@ export default {
         debugLog("SKIP open (" + reason + ") already opened:", key);
         return;
       }
+      const deferredKey = lastSessionID ? deferredSteps.get(lastSessionID) : null;
+      if (deferredKey && key === deferredKey && !reason.startsWith("step:length:fallback")) {
+        debugLog("SKIP open (" + reason + ") deferred step:length intro:", key);
+        return;
+      }
       debugLog("FINISHED (" + reason + "):", key, "len=", text.length);
       openedKey = key;
       if (!claimOpen(key)) {
@@ -785,6 +805,24 @@ export default {
         return;
       }
       await openInBrowser(text, await sessionLabel(lastSessionID));
+    };
+
+    // Called when a turn ends: a held step:length text with no newer
+    // replacement was a genuinely truncated final answer, so show it rather
+    // than lose it.
+    const flushDeferred = async (sid, reason) => {
+      if (!sid || !deferredSteps.has(sid)) return;
+      const key = deferredSteps.get(sid);
+      deferredSteps.delete(sid);
+      if (await isChildSession(sid)) {
+        debugLog("SKIP deferred (subagent step):", sid, key);
+        return;
+      }
+      if (compactingSessions.has(sid)) {
+        debugLog("SKIP deferred (compaction step):", sid, key);
+        return;
+      }
+      await maybeOpen("step:length:fallback (" + reason + ")", key);
     };
 
     // Reconnect loop: `for await` exits when the server closes the stream, which
@@ -805,6 +843,9 @@ export default {
           if (data.sessionID) lastTextBySession.set(data.sessionID, key);
           texts.set(key, (texts.get(key) || "") + (data.delta || ""));
           markCompactionKey(data.sessionID, key);
+          if (data.sessionID && deferredSteps.get(data.sessionID) !== key) {
+            dropDeferred(data.sessionID, "newer text");
+          }
         } else if (type === "session.text.ended") {
           const id = data.assistantMessageID || data.sessionID;
           if (data.sessionID) lastSessionID = data.sessionID;
@@ -813,6 +854,9 @@ export default {
           if (data.sessionID) lastTextBySession.set(data.sessionID, key);
           if (typeof data.text === "string" && data.text.length) texts.set(key, data.text);
           markCompactionKey(data.sessionID, key);
+          if (data.sessionID && deferredSteps.get(data.sessionID) !== key) {
+            dropDeferred(data.sessionID, "newer text");
+          }
           debugLog("TEXT ENDED:", key, "len=", (texts.get(key) || "").length);
         } else if (type === "session.created") {
           // Remember subagent sessions: the stream may not replay this event
@@ -860,6 +904,16 @@ export default {
             // step's own block instead of a possibly unrelated lastKey.
             const prefix = (data.assistantMessageID || data.sessionID) + "#";
             const ownKey = [...texts.keys()].filter(k => k.startsWith(prefix)).pop();
+            if (finish === "length") {
+              // Truncated step (typically a preamble before the next tool
+              // call): hold it and only show if no newer text follows.
+              if (ownKey && (texts.get(ownKey) || "").trim().length >= 3 && data.sessionID) {
+                deferredSteps.set(data.sessionID, ownKey);
+                debugLog("DEFER (step:length):", ownKey, "len=", texts.get(ownKey).length);
+              }
+              continue;
+            }
+            dropDeferred(data.sessionID, "step:" + finish);
             await maybeOpen("step:" + finish, ownKey);
           }
         } else if (type === "session.execution.succeeded") {
@@ -867,10 +921,13 @@ export default {
           // session.idle never arrives. Dedup via openedKey.
           if (data.sessionID) lastSessionID = data.sessionID;
           if (await isChildSession(data.sessionID)) continue;
+          await flushDeferred(data.sessionID, "execution");
           await maybeOpen("execution");
         } else if (type === "session.idle") {
           if (data.sessionID) lastSessionID = data.sessionID;
+          await flushDeferred(data.sessionID, "idle");
           await maybeOpen("idle");
+          deferredSteps.clear();
           texts.clear();
           lastTextBySession.clear();
           compactionKeys.clear();
@@ -886,6 +943,7 @@ export default {
             debugLog("FORM EVENT (ignored):", form?.title || type);
           }
         } else if (type === "session.execution.failed" || type === "session.execution.interrupted") {
+          dropDeferred(data.sessionID, "execution failed/interrupted");
           debugLog("EXECUTION " + (type === "session.execution.failed" ? "FAILED" : "INTERRUPTED") + ":", JSON.stringify(data).slice(0, 800));
           if (!config.openErrors) {
             debugLog("SKIP open (error) disabled in config, set openErrors=true to enable");
