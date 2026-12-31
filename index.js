@@ -44,6 +44,21 @@ const activeShells = new Map(); // sessionID -> running shell count
 const shellSessions = new Map(); // shell id -> sessionID
 const shellWait = new Set(); // sessions with a background shell started this turn
 const shellWaitKeys = new Set(); // text keys held back while waiting for a shell
+// An assistant turn can end and be auto-continued a few milliseconds later
+// (e.g. a queued synthetic shell result resumes the session), so a text that
+// looks like a final step is often only an intermediate note. Open outputs
+// only after the turn has been quiet for a short settle window; any new
+// activity for that session cancels the pending open.
+const OPEN_SETTLE_MS = 2000;
+const pendingOpens = new Map(); // sessionID -> { key, reason, text, timer }
+function cancelPendingOpen(sessionID, why) {
+  if (!sessionID) return;
+  const p = pendingOpens.get(sessionID);
+  if (!p) return;
+  clearTimeout(p.timer);
+  pendingOpens.delete(sessionID);
+  debugLog("CANCELLED pending open (" + why + "):", p.key);
+}
 function rememberShellWaitKey(key) {
   shellWaitKeys.add(key);
   if (shellWaitKeys.size > 500) {
@@ -788,7 +803,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.11 (hold background shell status output)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.12 (settle before opening output)\n`); } catch {}
 
 export default {
   id: "browser-output",
@@ -796,6 +811,30 @@ export default {
     debugLog("SETUP ENTERED (v2)");
     pluginCtx = ctx;
     const controller = new AbortController();
+
+    const openSettled = async (sid, key, reason, text) => {
+      if (!text || text.trim().length < 3) return;
+      if (compactionKeys.has(key) || (sid && compactingSessions.has(sid))) {
+        debugLog("SKIP open (" + reason + ") compaction output:", key);
+        return;
+      }
+      if (key === openedKey) {
+        debugLog("SKIP open (" + reason + ") already opened:", key);
+        return;
+      }
+      if ((sid && shellWait.has(sid)) || shellWaitKeys.has(key)) {
+        rememberShellWaitKey(key);
+        debugLog("SKIP open (" + reason + ") background shell running:", key);
+        return;
+      }
+      debugLog("FINISHED (" + reason + "):", key, "len=", text.length);
+      openedKey = key;
+      if (!claimOpen(key)) {
+        debugLog("SKIP open (" + reason + ") already claimed by another instance:", key);
+        return;
+      }
+      await openInBrowser(text, await sessionLabel(sid));
+    };
 
     const maybeOpen = async (reason, key = lastKey) => {
       const text = key ? texts.get(key) : "";
@@ -821,13 +860,21 @@ export default {
         debugLog("SKIP open (" + reason + ") background shell running:", key);
         return;
       }
-      debugLog("FINISHED (" + reason + "):", key, "len=", text.length);
-      openedKey = key;
-      if (!claimOpen(key)) {
-        debugLog("SKIP open (" + reason + ") already claimed by another instance:", key);
-        return;
+      const sid = lastSessionID || "";
+      const prev = pendingOpens.get(sid);
+      if (prev) {
+        if (prev.key === key) {
+          debugLog("ALREADY PENDING open (" + reason + "):", key);
+          return;
+        }
+        clearTimeout(prev.timer);
       }
-      await openInBrowser(text, await sessionLabel(lastSessionID));
+      const timer = setTimeout(() => {
+        if (pendingOpens.get(sid)?.timer === timer) pendingOpens.delete(sid);
+        void openSettled(sid, key, reason, text);
+      }, OPEN_SETTLE_MS);
+      pendingOpens.set(sid, { key, reason, text, timer });
+      debugLog("PENDING open (" + reason + ") in " + OPEN_SETTLE_MS + "ms:", key, "len=", text.length);
     };
 
     // Called when a turn ends: a held step:length text with no newer
@@ -869,6 +916,9 @@ export default {
           if (data.sessionID && deferredSteps.get(data.sessionID) !== key) {
             dropDeferred(data.sessionID, "newer text");
           }
+          if (data.sessionID && pendingOpens.get(data.sessionID)?.key !== key) {
+            cancelPendingOpen(data.sessionID, "new text");
+          }
         } else if (type === "session.text.ended") {
           const id = data.assistantMessageID || data.sessionID;
           if (data.sessionID) lastSessionID = data.sessionID;
@@ -880,7 +930,12 @@ export default {
           if (data.sessionID && deferredSteps.get(data.sessionID) !== key) {
             dropDeferred(data.sessionID, "newer text");
           }
+          if (data.sessionID && pendingOpens.get(data.sessionID)?.key !== key) {
+            cancelPendingOpen(data.sessionID, "new text");
+          }
           debugLog("TEXT ENDED:", key, "len=", (texts.get(key) || "").length);
+        } else if (type === "session.step.started" || type === "session.text.started" || type === "session.execution.started" || type === "session.synthetic") {
+          if (data.sessionID) cancelPendingOpen(data.sessionID, type);
         } else if (type === "shell.created") {
           const info = data.info || {};
           const shellID = info.id || data.id;
@@ -892,6 +947,7 @@ export default {
             lastSessionID = sid;
             debugLog("SHELL CREATED:", shellID, sid);
           }
+          if (sid) cancelPendingOpen(sid, "shell.created");
         } else if (type === "shell.exited" || type === "shell.deleted") {
           const shellID = data.id || data.info?.id;
           const sid = shellID ? shellSessions.get(shellID) : null;
@@ -1019,12 +1075,14 @@ export default {
         } else if (/form|question/.test(type)) {
           debugLog("QUESTION/FORM EVENT:", type, JSON.stringify(data).slice(0, 400));
         } else if (type === "session.tool.input.started") {
+          if (data.sessionID) cancelPendingOpen(data.sessionID, "tool input");
           // session.tool.called carries only the call id, remember the tool name.
           if (data.id && data.name) {
             toolNames.set(data.id, data.name);
             if (toolNames.size > 200) toolNames.clear();
           }
         } else if (type === "session.tool.called") {
+          if (data.sessionID) cancelPendingOpen(data.sessionID, "tool called");
           const toolName = toolNames.get(data.id);
           if (toolName && QUESTION_TOOLS.has(toolName)) {
             debugLog("QUESTION TOOL CALLED:", toolName, JSON.stringify(data.input || {}).slice(0, 300));
@@ -1043,6 +1101,10 @@ export default {
       }
       debugLog("EVENT LOOP STOPPED (unloaded)");
     })();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      for (const p of pendingOpens.values()) clearTimeout(p.timer);
+      pendingOpens.clear();
+    };
   },
 };

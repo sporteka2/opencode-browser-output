@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.12] - 2026-12-31
+
+### Fixed
+- Intermediate outputs no longer open their own browser window when a turn
+  ends only to be auto-continued a moment later (e.g. an assistant message
+  with finish="stop" followed immediately by a queued synthetic shell result
+  and another assistant step — `output-1798689158969.html`). Opening is now
+  deferred for a short settle window (2 s) per session; any new activity for
+  that session (new text, step/execution started, synthetic message, tool
+  call, shell created) cancels the pending open and the later, real answer
+  opens instead
+
 ## [2.4.11] - 2026-12-30
 
 ### Fixed
