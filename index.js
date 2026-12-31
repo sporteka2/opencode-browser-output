@@ -50,10 +50,12 @@ const shellWaitKeys = new Set(); // text keys held back while waiting for a shel
 // resumes the session. Track those calls and hold the note until the result
 // arrives, so only the real answer opens.
 const bgShellWait = new Set(); // sessionID awaiting a background shell's result
-const bgShellHeldMessage = new Map(); // sessionID -> held assistant message id
+const bgShellCallMessage = new Map(); // sessionID -> message that called the shell
+const bgShellHeldMessage = new Map(); // sessionID -> held status-note message id
 function clearBgShellWait(sessionID, why) {
   if (!sessionID || !bgShellWait.has(sessionID)) return;
   bgShellWait.delete(sessionID);
+  bgShellCallMessage.delete(sessionID);
   bgShellHeldMessage.delete(sessionID);
   debugLog("BG SHELL WAIT CLEARED (" + why + "):", sessionID);
 }
@@ -62,6 +64,9 @@ function clearBgShellWait(sessionID, why) {
 function noteBgShellText(sessionID, key) {
   if (!sessionID || !bgShellWait.has(sessionID)) return;
   const msgID = String(key).split("#")[0];
+  // The text of the tool-call message itself precedes the tool result; the
+  // status note is the message generated after it.
+  if (msgID === bgShellCallMessage.get(sessionID)) return;
   const held = bgShellHeldMessage.get(sessionID);
   if (!held) {
     // First text after the background shell call is the status note: hold it.
@@ -816,7 +821,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.13 (hold status after background shell tool)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.14 (hold status after background shell tool)\n`); } catch {}
 
 export default {
   id: "browser-output",
@@ -1067,8 +1072,9 @@ export default {
           const toolName = toolNames.get(data.id);
           if (toolName === "shell" && data.input && data.input.background === true && data.sessionID) {
             bgShellWait.add(data.sessionID);
+            bgShellCallMessage.set(data.sessionID, data.assistantMessageID);
             bgShellHeldMessage.delete(data.sessionID);
-            debugLog("BG SHELL TOOL CALLED:", data.sessionID, data.id);
+            debugLog("BG SHELL TOOL CALLED:", data.sessionID, data.id, "msg=", data.assistantMessageID);
           }
           if (toolName && QUESTION_TOOLS.has(toolName)) {
             debugLog("QUESTION TOOL CALLED:", toolName, JSON.stringify(data.input || {}).slice(0, 300));

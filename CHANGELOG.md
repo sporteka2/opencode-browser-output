@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.14] - 2026-12-31
+
+### Fixed
+- A status note after a background shell call is now actually held: the
+  text of the tool-call message itself (which ends at the same moment as the
+  `session.tool.called` event) is no longer mistaken for the status note.
+  The held message is the first assistant message generated after the
+  background shell call; when the shell's synthetic result resumes the
+  session and a newer assistant message appears, the wait clears and only
+  then does the answer open (`output-1798723067858.html` case)
+
 ## [2.4.13] - 2026-12-31
 
 ### Fixed
