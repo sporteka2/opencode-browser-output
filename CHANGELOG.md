@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.15] - 2026-12-31
+
+### Fixed
+- `session.execution.succeeded` and `session.idle` now use the last text of
+  their own session instead of the global last text key. When one session
+  finished while another session's text was the latest event, the finishing
+  session's idle opened that unrelated text (e.g.
+  `output-1798728088617.html`, a mid-turn note from a different session).
+  `session.idle` also clears only its own session's buffers now instead of
+  wiping every running session's text and compaction state
+
 ## [2.4.14] - 2026-12-31
 
 ### Fixed

@@ -12,6 +12,18 @@ const childSessions = new Set();
 // sessionID -> last text key seen for that session (questions can belong to a
 // different session than the one that produced the previous output window).
 const lastTextBySession = new Map();
+// sessionID -> all text keys seen for that session, so an idle event only
+// clears that session's buffers instead of wiping other running sessions.
+const keysBySession = new Map();
+function trackSessionKey(sessionID, key) {
+  if (!sessionID) return;
+  let set = keysBySession.get(sessionID);
+  if (!set) {
+    set = new Set();
+    keysBySession.set(sessionID, set);
+  }
+  set.add(key);
+}
 // Compaction streams its summary like a normal assistant message and then ends
 // the execution, which used to open a browser window with the summary text —
 // output the user never asked for. Track sessions that are compacting and the
@@ -821,7 +833,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.14 (hold status after background shell tool)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.15 (session-local idle handling)\n`); } catch {}
 
 export default {
   id: "browser-output",
@@ -903,6 +915,7 @@ export default {
           const key = `${id}#${data.ordinal}`;
           lastKey = key;
           if (data.sessionID) lastTextBySession.set(data.sessionID, key);
+          trackSessionKey(data.sessionID, key);
           texts.set(key, (texts.get(key) || "") + (data.delta || ""));
           markCompactionKey(data.sessionID, key);
           if (data.sessionID && deferredSteps.get(data.sessionID) !== key) {
@@ -915,6 +928,7 @@ export default {
           const key = `${id}#${data.ordinal}`;
           lastKey = key;
           if (data.sessionID) lastTextBySession.set(data.sessionID, key);
+          trackSessionKey(data.sessionID, key);
           if (typeof data.text === "string" && data.text.length) texts.set(key, data.text);
           markCompactionKey(data.sessionID, key);
           if (data.sessionID && deferredSteps.get(data.sessionID) !== key) {
@@ -1008,23 +1022,38 @@ export default {
           }
         } else if (type === "session.execution.succeeded") {
           // One event per completed user turn; a fallback for builds where
-          // session.idle never arrives. Dedup via openedKey.
-          if (data.sessionID) lastSessionID = data.sessionID;
-          if (await isChildSession(data.sessionID)) continue;
-          await flushDeferred(data.sessionID, "execution");
-          await maybeOpen("execution");
-          if (data.sessionID) shellWait.delete(data.sessionID);
+          // session.idle never arrives. Dedup via openedKey. Use this
+          // session's own last text: the global lastKey may belong to another
+          // session that produced output in between.
+          const sid = data.sessionID;
+          if (sid) lastSessionID = sid;
+          if (await isChildSession(sid)) continue;
+          await flushDeferred(sid, "execution");
+          await maybeOpen("execution", sid ? lastTextBySession.get(sid) || "" : "");
+          if (sid) shellWait.delete(sid);
         } else if (type === "session.idle") {
-          if (data.sessionID) lastSessionID = data.sessionID;
-          await flushDeferred(data.sessionID, "idle");
-          await maybeOpen("idle");
-          if (data.sessionID) shellWait.delete(data.sessionID);
-          deferredSteps.clear();
-          texts.clear();
-          lastTextBySession.clear();
-          compactionKeys.clear();
-          compactingSessions.clear();
-          compactionBaseKeys.clear();
+          const sid = data.sessionID;
+          if (sid) lastSessionID = sid;
+          await flushDeferred(sid, "idle");
+          await maybeOpen("idle", sid ? lastTextBySession.get(sid) || "" : "");
+          if (sid) {
+            shellWait.delete(sid);
+            bgShellWait.delete(sid);
+            bgShellCallMessage.delete(sid);
+            bgShellHeldMessage.delete(sid);
+            deferredSteps.delete(sid);
+            lastTextBySession.delete(sid);
+            const keys = keysBySession.get(sid);
+            if (keys) {
+              for (const k of keys) {
+                texts.delete(k);
+                compactionKeys.delete(k);
+              }
+              keysBySession.delete(sid);
+            }
+            compactingSessions.delete(sid);
+            compactionBaseKeys.delete(sid);
+          }
           toolNames.clear();
           lastKey = null;
         } else if (type === "form.created") {
