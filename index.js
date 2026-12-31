@@ -44,20 +44,33 @@ const activeShells = new Map(); // sessionID -> running shell count
 const shellSessions = new Map(); // shell id -> sessionID
 const shellWait = new Set(); // sessions with a background shell started this turn
 const shellWaitKeys = new Set(); // text keys held back while waiting for a shell
-// An assistant turn can end and be auto-continued a few milliseconds later
-// (e.g. a queued synthetic shell result resumes the session), so a text that
-// looks like a final step is often only an intermediate note. Open outputs
-// only after the turn has been quiet for a short settle window; any new
-// activity for that session cancels the pending open.
-const OPEN_SETTLE_MS = 2000;
-const pendingOpens = new Map(); // sessionID -> { key, reason, text, timer }
-function cancelPendingOpen(sessionID, why) {
-  if (!sessionID) return;
-  const p = pendingOpens.get(sessionID);
-  if (!p) return;
-  clearTimeout(p.timer);
-  pendingOpens.delete(sessionID);
-  debugLog("CANCELLED pending open (" + why + "):", p.key);
+// The shell tool marks background commands in its input with `background: true`.
+// The assistant often ends its step with a status note right after such a call
+// and OpenCode delivers the shell's result later as a synthetic message that
+// resumes the session. Track those calls and hold the note until the result
+// arrives, so only the real answer opens.
+const bgShellWait = new Set(); // sessionID awaiting a background shell's result
+const bgShellHeldMessage = new Map(); // sessionID -> held assistant message id
+function clearBgShellWait(sessionID, why) {
+  if (!sessionID || !bgShellWait.has(sessionID)) return;
+  bgShellWait.delete(sessionID);
+  bgShellHeldMessage.delete(sessionID);
+  debugLog("BG SHELL WAIT CLEARED (" + why + "):", sessionID);
+}
+// A different assistant message after the held status note (with no shell
+// still running) means the session moved on — the real follow-up answer.
+function noteBgShellText(sessionID, key) {
+  if (!sessionID || !bgShellWait.has(sessionID)) return;
+  const msgID = String(key).split("#")[0];
+  const held = bgShellHeldMessage.get(sessionID);
+  if (!held) {
+    // First text after the background shell call is the status note: hold it.
+    bgShellHeldMessage.set(sessionID, msgID);
+    return;
+  }
+  if (msgID === held) return;
+  if (activeShells.has(sessionID)) return;
+  clearBgShellWait(sessionID, "new message " + msgID);
 }
 function rememberShellWaitKey(key) {
   shellWaitKeys.add(key);
@@ -803,7 +816,7 @@ function openQuestionTool(toolName, input, sessionID, assistantMessageID) {
   void sessionLabel(sid).then((label) => openInBrowser(content, label));
 }
 
-try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.12 (settle before opening output)\n`); } catch {}
+try { appendFileSync(LOG_FILE, `[${new Date().toISOString()}] PLUGIN LOADED v2.4.13 (hold status after background shell tool)\n`); } catch {}
 
 export default {
   id: "browser-output",
@@ -811,30 +824,6 @@ export default {
     debugLog("SETUP ENTERED (v2)");
     pluginCtx = ctx;
     const controller = new AbortController();
-
-    const openSettled = async (sid, key, reason, text) => {
-      if (!text || text.trim().length < 3) return;
-      if (compactionKeys.has(key) || (sid && compactingSessions.has(sid))) {
-        debugLog("SKIP open (" + reason + ") compaction output:", key);
-        return;
-      }
-      if (key === openedKey) {
-        debugLog("SKIP open (" + reason + ") already opened:", key);
-        return;
-      }
-      if ((sid && shellWait.has(sid)) || shellWaitKeys.has(key)) {
-        rememberShellWaitKey(key);
-        debugLog("SKIP open (" + reason + ") background shell running:", key);
-        return;
-      }
-      debugLog("FINISHED (" + reason + "):", key, "len=", text.length);
-      openedKey = key;
-      if (!claimOpen(key)) {
-        debugLog("SKIP open (" + reason + ") already claimed by another instance:", key);
-        return;
-      }
-      await openInBrowser(text, await sessionLabel(sid));
-    };
 
     const maybeOpen = async (reason, key = lastKey) => {
       const text = key ? texts.get(key) : "";
@@ -860,21 +849,19 @@ export default {
         debugLog("SKIP open (" + reason + ") background shell running:", key);
         return;
       }
-      const sid = lastSessionID || "";
-      const prev = pendingOpens.get(sid);
-      if (prev) {
-        if (prev.key === key) {
-          debugLog("ALREADY PENDING open (" + reason + "):", key);
-          return;
-        }
-        clearTimeout(prev.timer);
+      if (lastSessionID && bgShellWait.has(lastSessionID)) {
+        rememberShellWaitKey(key);
+        bgShellHeldMessage.set(lastSessionID, String(key).split("#")[0]);
+        debugLog("SKIP open (" + reason + ") awaiting background shell result:", key);
+        return;
       }
-      const timer = setTimeout(() => {
-        if (pendingOpens.get(sid)?.timer === timer) pendingOpens.delete(sid);
-        void openSettled(sid, key, reason, text);
-      }, OPEN_SETTLE_MS);
-      pendingOpens.set(sid, { key, reason, text, timer });
-      debugLog("PENDING open (" + reason + ") in " + OPEN_SETTLE_MS + "ms:", key, "len=", text.length);
+      debugLog("FINISHED (" + reason + "):", key, "len=", text.length);
+      openedKey = key;
+      if (!claimOpen(key)) {
+        debugLog("SKIP open (" + reason + ") already claimed by another instance:", key);
+        return;
+      }
+      await openInBrowser(text, await sessionLabel(lastSessionID));
     };
 
     // Called when a turn ends: a held step:length text with no newer
@@ -916,9 +903,7 @@ export default {
           if (data.sessionID && deferredSteps.get(data.sessionID) !== key) {
             dropDeferred(data.sessionID, "newer text");
           }
-          if (data.sessionID && pendingOpens.get(data.sessionID)?.key !== key) {
-            cancelPendingOpen(data.sessionID, "new text");
-          }
+          noteBgShellText(data.sessionID, key);
         } else if (type === "session.text.ended") {
           const id = data.assistantMessageID || data.sessionID;
           if (data.sessionID) lastSessionID = data.sessionID;
@@ -930,12 +915,8 @@ export default {
           if (data.sessionID && deferredSteps.get(data.sessionID) !== key) {
             dropDeferred(data.sessionID, "newer text");
           }
-          if (data.sessionID && pendingOpens.get(data.sessionID)?.key !== key) {
-            cancelPendingOpen(data.sessionID, "new text");
-          }
+          noteBgShellText(data.sessionID, key);
           debugLog("TEXT ENDED:", key, "len=", (texts.get(key) || "").length);
-        } else if (type === "session.step.started" || type === "session.text.started" || type === "session.execution.started" || type === "session.synthetic") {
-          if (data.sessionID) cancelPendingOpen(data.sessionID, type);
         } else if (type === "shell.created") {
           const info = data.info || {};
           const shellID = info.id || data.id;
@@ -947,7 +928,6 @@ export default {
             lastSessionID = sid;
             debugLog("SHELL CREATED:", shellID, sid);
           }
-          if (sid) cancelPendingOpen(sid, "shell.created");
         } else if (type === "shell.exited" || type === "shell.deleted") {
           const shellID = data.id || data.info?.id;
           const sid = shellID ? shellSessions.get(shellID) : null;
@@ -961,6 +941,8 @@ export default {
             }
             debugLog("SHELL DONE:", shellID, sid, "left=", Math.max(0, left));
           }
+        } else if (type === "session.synthetic") {
+          debugLog("SYNTHETIC MESSAGE:", data.sessionID, JSON.stringify(data).slice(0, 200));
         } else if (type === "session.created") {
           // Remember subagent sessions: the stream may not replay this event
           // for sessions created before the plugin loaded.
@@ -1050,6 +1032,7 @@ export default {
         } else if (type === "session.execution.failed" || type === "session.execution.interrupted") {
           dropDeferred(data.sessionID, "execution failed/interrupted");
           if (data.sessionID) shellWait.delete(data.sessionID);
+          clearBgShellWait(data.sessionID, "execution failed/interrupted");
           debugLog("EXECUTION " + (type === "session.execution.failed" ? "FAILED" : "INTERRUPTED") + ":", JSON.stringify(data).slice(0, 800));
           if (!config.openErrors) {
             debugLog("SKIP open (error) disabled in config, set openErrors=true to enable");
@@ -1075,15 +1058,18 @@ export default {
         } else if (/form|question/.test(type)) {
           debugLog("QUESTION/FORM EVENT:", type, JSON.stringify(data).slice(0, 400));
         } else if (type === "session.tool.input.started") {
-          if (data.sessionID) cancelPendingOpen(data.sessionID, "tool input");
           // session.tool.called carries only the call id, remember the tool name.
           if (data.id && data.name) {
             toolNames.set(data.id, data.name);
             if (toolNames.size > 200) toolNames.clear();
           }
         } else if (type === "session.tool.called") {
-          if (data.sessionID) cancelPendingOpen(data.sessionID, "tool called");
           const toolName = toolNames.get(data.id);
+          if (toolName === "shell" && data.input && data.input.background === true && data.sessionID) {
+            bgShellWait.add(data.sessionID);
+            bgShellHeldMessage.delete(data.sessionID);
+            debugLog("BG SHELL TOOL CALLED:", data.sessionID, data.id);
+          }
           if (toolName && QUESTION_TOOLS.has(toolName)) {
             debugLog("QUESTION TOOL CALLED:", toolName, JSON.stringify(data.input || {}).slice(0, 300));
             openQuestionTool(toolName, data.input, data.sessionID, data.assistantMessageID);
@@ -1101,10 +1087,6 @@ export default {
       }
       debugLog("EVENT LOOP STOPPED (unloaded)");
     })();
-    return () => {
-      controller.abort();
-      for (const p of pendingOpens.values()) clearTimeout(p.timer);
-      pendingOpens.clear();
-    };
+    return () => controller.abort();
   },
 };

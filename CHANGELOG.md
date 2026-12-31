@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.13] - 2026-12-31
+
+### Fixed
+- Status notes written right after starting a background shell no longer open
+  a separate window, without delaying normal output. The shell tool exposes
+  `background: true` in its input, so the plugin now knows the session is
+  awaiting a background shell result: the note is held until the shell's
+  synthetic result resumes the session (or a new assistant message follows),
+  then the real answer opens. The 2 s settle delay from 2.4.12 was removed;
+  opening is immediate again
+
 ## [2.4.12] - 2026-12-31
 
 ### Fixed
