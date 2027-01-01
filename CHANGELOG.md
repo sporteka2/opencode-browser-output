@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.4.16] - 2027-01-01
+
+### Fixed
+- Output windows no longer close when the OpenCode systemd service is
+  killed/restarted. `setsid` did not help because systemd kills the whole
+  unit cgroup (KillMode=control-group). The launcher now starts Firefox as a
+  transient `systemd-run --user` unit in its own cgroup, falling back to
+  `setsid` when systemd-run is unavailable
+
 ## [2.4.15] - 2026-12-31
 
 ### Fixed

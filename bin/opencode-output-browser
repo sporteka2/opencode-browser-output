@@ -254,10 +254,24 @@ mkdir -p "$(dirname "$LOG")"
 # GTK_CSD=0 makes Firefox stop drawing its own titlebar, so Muffin draws the
 # real one (with the window buttons); without it Firefox keeps a "no
 # decorations" hint and the window has no WM titlebar at all.
-# setsid: Firefox gets its own session, so killing the OpenCode process (or
-# its process group) does not close the output windows.
-GTK_CSD=0 setsid "$FF" --class opencode-output --profile "$PROFILE" --new-window "$@" >>"$LOG" 2>&1 &
-ffpid=$!
+# OpenCode runs as a systemd service. Killing/restarting it kills every process
+# in the service's cgroup, and setsid does not protect against a cgroup kill.
+# Start Firefox in its own transient user unit instead, so output windows
+# survive an OpenCode restart; fall back to setsid where systemd-run is absent.
+ffpid=""
+if command -v systemd-run >/dev/null 2>&1 && [ -n "${XDG_RUNTIME_DIR:-}" ]; then
+  unit="opencode-output-$(date +%s%N)-$$"
+  if systemd-run --user --quiet --collect --unit="$unit" -- \
+      /usr/bin/env GTK_CSD=0 "DISPLAY=${DISPLAY:-}" "XAUTHORITY=${XAUTHORITY:-}" \
+      "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-}" \
+      "$FF" --class opencode-output --profile "$PROFILE" --new-window "$@" >>"$LOG" 2>&1; then
+    ffpid=$(systemctl --user show "$unit.service" -p MainPID --value 2>/dev/null || true)
+  fi
+fi
+if [ -z "$ffpid" ] || [ "$ffpid" = 0 ]; then
+  GTK_CSD=0 setsid "$FF" --class opencode-output --profile "$PROFILE" --new-window "$@" >>"$LOG" 2>&1 &
+  ffpid=$!
+fi
 launched_at=$(date +%s%3N)
 
 # The document title of this launch, used as the "page is loaded" signal.
