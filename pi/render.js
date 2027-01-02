@@ -368,8 +368,8 @@ function loadTheme(name) {
 }
 
 export function schemeCss(scheme) {
-  const dark = loadTheme("dark-harmony.css");
-  const light = loadTheme("light.css");
+  const dark = loadTheme("earth-72.css");
+  const light = loadTheme("earth-light.css");
   if (!dark || !light) {
     return `
     :root { color-scheme: light; ${FALLBACK_LIGHT_VARS} }

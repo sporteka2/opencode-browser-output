@@ -265,8 +265,8 @@ function loadTheme(name) {
   return null;
 }
 function schemeCss(scheme) {
-  const dark = loadTheme("dark-harmony.css");
-  const light = loadTheme("light.css");
+  const dark = loadTheme("earth-72.css");
+  const light = loadTheme("earth-light.css");
   // Both palettes are always emitted, selected by the html class: light by
   // default, dark when the scheme says so (or when the poller adds .dark).
   if (!dark || !light) {
