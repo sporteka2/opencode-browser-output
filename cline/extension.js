@@ -64,10 +64,10 @@ function linkify(text) {
 function buildHtml(messages, title, nonce) {
   const cspNonce = nonce || "cl-output";
   const dark = `
-    :root { --bg: #1C1B17; --fg: #bcbc8f; --link: #009900; --muted: #bcbc8f; --table-border: color-mix(in srgb, var(--fg) 25%, var(--bg)); --th-bg: color-mix(in srgb, var(--fg) 10%, var(--bg)); --tr-even: color-mix(in srgb, var(--fg) 4%, var(--bg)); --code-bg: color-mix(in srgb, var(--fg) 7%, var(--bg)); --blockquote-border: color-mix(in srgb, var(--fg) 35%, var(--bg)); --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg)); }
+    :root { --bg: #1C1B17; --fg: #CBCBA9; --link: #00A800; --muted: #CBCBA9; --table-border: color-mix(in srgb, var(--fg) 25%, var(--bg)); --th-bg: color-mix(in srgb, var(--fg) 10%, var(--bg)); --tr-even: color-mix(in srgb, var(--fg) 4%, var(--bg)); --code-bg: color-mix(in srgb, var(--fg) 7%, var(--bg)); --blockquote-border: color-mix(in srgb, var(--fg) 35%, var(--bg)); --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg)); }
   `;
   const light = `
-    :root { --bg: #ffffff; --fg: #003300; --link: #009900; --muted: #bcbc8f; --table-border: color-mix(in srgb, var(--fg) 25%, var(--bg)); --th-bg: color-mix(in srgb, var(--fg) 10%, var(--bg)); --tr-even: color-mix(in srgb, var(--fg) 4%, var(--bg)); --code-bg: color-mix(in srgb, var(--fg) 7%, var(--bg)); --blockquote-border: color-mix(in srgb, var(--fg) 35%, var(--bg)); --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg)); }
+    :root { --bg: #ffffff; --fg: #003300; --link: #00A800; --muted: #CBCBA9; --table-border: color-mix(in srgb, var(--fg) 25%, var(--bg)); --th-bg: color-mix(in srgb, var(--fg) 10%, var(--bg)); --tr-even: color-mix(in srgb, var(--fg) 4%, var(--bg)); --code-bg: color-mix(in srgb, var(--fg) 7%, var(--bg)); --blockquote-border: color-mix(in srgb, var(--fg) 35%, var(--bg)); --hr-color: color-mix(in srgb, var(--fg) 18%, var(--bg)); }
   `;
   const css = `
     ${dark}

@@ -1,7 +1,7 @@
 /* HTML theme: earth
  * Earth — ANSI from the curated Earth Tones family, dark background.
  *
- * Derived from the Islamic Green (#009900) single-source palette; the values
+ * Derived from the Islamic Green (#00A800) single-source palette; the values
  * are those of terminal-themes/alacritty/earth.toml. Every value carries its
  * derivation formula in the comment above it.
  *
@@ -14,49 +14,49 @@
 :root {
   /* page colors */
   /* foreground: PV.Earth Tones[4] — curated family */
-  --theme-foreground: #bcbc8f;
+  --theme-foreground: #CBCBA9;
   /* background: #1C1B17 */
   --theme-background: #1C1B17;
-  /* cursor: Base #009900 — single input color */
-  --theme-cursor: #009900;
+  /* cursor: Base #00A800 — single input color */
+  --theme-cursor: #00A800;
   /* cursor-text: #1C1B17 */
   --theme-cursor-text: #1C1B17;
 
   /* the 8 normal ANSI colors */
   /* black: PV.Neutral[0] — curated family (hand-picked, non-standard) */
-  --theme-black: #262626;
+  --theme-black: #333333;
   /* red: PV.Earth Tones[0] — curated family (hand-picked, non-standard) */
-  --theme-red: #594026;
-  /* green: Base #009900 — single input color */
-  --theme-green: #009900;
+  --theme-red: #684B2C;
+  /* green: Base #00A800 — single input color */
+  --theme-green: #00A800;
   /* yellow: PV.Earth Tones[3] — curated family (hand-picked, non-standard) */
-  --theme-yellow: #ac9653;
+  --theme-yellow: #B8A56B;
   /* blue: PV.Earth Tones[1] — curated family (hand-picked, non-standard) */
-  --theme-blue: #59743e;
-  /* magenta: Inf.Brown[6] — HSL-linear interpolation #009900→#8B4513, t=6/6 */
-  --theme-magenta: #8b4513;
-  /* cyan: Inf.Cyan[2] — HSL-linear interpolation #009900→#00FFFF, t=2/6 */
-  --theme-cyan: #00bb3e;
+  --theme-blue: #638245;
+  /* magenta: Inf.Brown[6] — HSL-linear interpolation #00A800→#9D4E15, t=6/6 */
+  --theme-magenta: #9D4E15;
+  /* cyan: Inf.Cyan[2] — HSL-linear interpolation #00A800→#00FFFF, t=2/6 */
+  --theme-cyan: #00CC44;
   /* white: PV.Earth Tones[4] — curated family (hand-picked, non-standard) */
-  --theme-white: #bcbc8f;
+  --theme-white: #CBCBA9;
 
   /* their 8 bright variants (used for bold) */
   /* bright-black: PV.Neutral[1] — curated family (hand-picked, non-standard) */
-  --theme-bright-black: #595959;
+  --theme-bright-black: #636363;
   /* bright-red: PV.Warm Tones[0] — curated family (hand-picked, non-standard) */
-  --theme-bright-red: #912a08;
+  --theme-bright-red: #A43009;
   /* bright-green: CS.Neutral[4] — harmony hue offset at S=100%, L=30% */
-  --theme-bright-green: #2eb82e;
+  --theme-bright-green: #32C832;
   /* bright-yellow: PV.Warm Tones[3] — curated family (hand-picked, non-standard) */
-  --theme-bright-yellow: #ebc247;
+  --theme-bright-yellow: #F2D683;
   /* bright-blue: PV.Cool Tones[1] — curated family (hand-picked, non-standard) */
-  --theme-bright-blue: #0a66c2;
-  /* bright-magenta: Inf.Purple[6] — HSL-linear interpolation #009900→#800080, t=6/6 */
-  --theme-bright-magenta: #800080;
-  /* bright-cyan: Inf.Cyan[4] — HSL-linear interpolation #009900→#00FFFF, t=4/6 */
-  --theme-bright-cyan: #00dd93;
+  --theme-bright-blue: #0B70D5;
+  /* bright-magenta: Inf.Purple[6] — HSL-linear interpolation #00A800→#940094, t=6/6 */
+  --theme-bright-magenta: #940094;
+  /* bright-cyan: Inf.Cyan[4] — HSL-linear interpolation #00A800→#00FFFF, t=4/6 */
+  --theme-bright-cyan: #00F09F;
   /* bright-white: PV.Warm Tones[4] — curated family (hand-picked, non-standard) */
-  --theme-bright-white: #e8e87d;
+  --theme-bright-white: #F8F8D8;
 }
 
 /* A terminal-like block: <pre class="terminal">…</pre> */
